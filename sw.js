@@ -1,0 +1,121 @@
+/* 专注飞行 ALeft Focus — Service Worker
+ *
+ * 策略：
+ * - 应用外壳 cache-first，离线可打开；导航请求失败时回退 index.html。
+ * - 高德瓦片（*.autonavi.com）runtime cache-first，独立 cache，
+ *   条目上限约 8000（瓦片平均约 25KB，近似 200MB），超限批量淘汰最旧条目。
+ *   cache.keys() 按写入顺序返回，故以 FIFO 近似 LRU（命中不刷新顺序）。
+ * - 跨域瓦片为 opaque response（status 0），同样缓存。
+ */
+
+const VERSION = 'v1';
+const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
+const TILE_CACHE = `focus-flight-tiles-${VERSION}`;
+const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];
+
+const SHELL_FILES = [
+  './',
+  'index.html',
+  'style.css',
+  'app.js',
+  'airports.js',
+  'manifest.webmanifest',
+  'icon.svg',
+];
+
+const TILE_MAX_ENTRIES = 8000; // 近似 200MB 上限
+const TILE_TRIM_BATCH = 500; // 超限时在超出量之外多删一批，避免频繁清理
+const TILE_CHECK_EVERY = 100; // 每写入 N 张瓦片检查一次条目数，避免每次 keys()
+let tilePutsSinceCheck = 0;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      // 逐个写入、容忍单个文件缺失，避免 addAll 因一个 404 整体失败
+      await Promise.allSettled(SHELL_FILES.map((url) => cache.add(url)));
+      await self.skipWaiting();
+    })()
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const names = await caches.keys();
+      await Promise.all(
+        names
+          .filter((name) => !KNOWN_CACHES.includes(name))
+          .map((name) => caches.delete(name))
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+async function trimTileCache(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= TILE_MAX_ENTRIES) return;
+  const deleteCount = keys.length - TILE_MAX_ENTRIES + TILE_TRIM_BATCH;
+  // keys 按写入顺序排列，队首即最旧
+  await Promise.all(keys.slice(0, deleteCount).map((req) => cache.delete(req)));
+}
+
+async function handleTile(request) {
+  const cache = await caches.open(TILE_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
+  const response = await fetch(request);
+  // opaque response（跨域 no-cors）status 为 0、ok 为 false，也要缓存
+  if (response.ok || response.type === 'opaque') {
+    await cache.put(request, response.clone());
+    tilePutsSinceCheck += 1;
+    if (tilePutsSinceCheck >= TILE_CHECK_EVERY) {
+      tilePutsSinceCheck = 0;
+      // 不阻塞瓦片返回，清理在后台进行
+      trimTileCache(cache).catch(() => {});
+    }
+  }
+  return response;
+}
+
+async function handleShell(request) {
+  const cache = await caches.open(SHELL_CACHE);
+  const cached = await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (response.ok && new URL(request.url).origin === self.location.origin) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch (err) {
+    // 离线且未命中：导航请求回退到外壳 index.html
+    if (request.mode === 'navigate') {
+      const fallback = await cache.match('index.html');
+      if (fallback) return fallback;
+    }
+    throw err;
+  }
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  if (url.hostname.includes('autonavi.com')) {
+    event.respondWith(handleTile(request));
+  } else if (url.origin === self.location.origin) {
+    event.respondWith(handleShell(request));
+  }
+  // 其他跨域请求不拦截，走浏览器默认网络
+});
