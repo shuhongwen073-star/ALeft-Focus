@@ -33,7 +33,17 @@
   <div class="intro-corner br" id="intro-map-pct">MAP 0% · TAP TO SKIP</div>
   <div class="intro-center">
     <div id="intro-title" aria-label="ALeft Focus"></div>
-    <div id="intro-logo"><span class="logo-a">A</span><span class="logo-plane">✈</span></div>
+    <div id="intro-logo">
+      <svg class="intro-arc" viewBox="0 0 320 130" aria-hidden="true">
+        <path id="intro-arc-path" d="M18 108 Q160 -34 302 108" fill="none" stroke="rgba(247,201,72,.85)" stroke-width="2.4" stroke-dasharray="4 7" stroke-linecap="round"/>
+        <circle class="intro-arc-dot" cx="18" cy="108" r="4" fill="#f7c948"/>
+        <circle class="intro-arc-dot" cx="302" cy="108" r="4" fill="#ffffff"/>
+      </svg>
+      <div class="intro-logo-core"><span class="logo-a">A</span><span class="logo-plane">✈</span></div>
+      <div class="intro-route-codes"><span id="intro-from-code">SHA</span><i></i><span>FOCUS</span></div>
+      <div class="intro-wordmark">ALeft Focus</div>
+      <div class="intro-tagline">把专注，飞成一趟航班</div>
+    </div>
     <div class="intro-line"></div>
   </div>
 </section>
@@ -233,9 +243,17 @@
   <div class="ticket-spacer"></div>
   <div class="boarding-pass" id="boarding-pass">
     <div class="bp-dots"></div>
+    <div class="bp-sheen"></div>
+    <div class="bp-head">
+      <span class="bp-brand"><i class="bp-brand-a">A</i> ALeft Focus <small>专注航空</small></span>
+      <span class="bp-class">学习舱 · BOARDING PASS</span>
+    </div>
     <div class="bp-route">
       <div><span class="bp-city" id="bp-from-city">上海</span><b id="bp-from-code">SHA</b></div>
-      <div class="bp-plane">✈</div>
+      <div class="bp-arc" aria-hidden="true">
+        <svg viewBox="0 0 120 44" preserveAspectRatio="none"><path d="M4 38 Q60 -8 116 38" fill="none" stroke="rgba(247,201,72,.75)" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round"/><circle cx="4" cy="38" r="3.2" fill="#f7c948"/><circle cx="116" cy="38" r="3.2" fill="#fff"/></svg>
+        <span class="bp-plane">✈</span>
+      </div>
       <div class="right"><span class="bp-city" id="bp-to-city">深圳</span><b id="bp-to-code">SZX</b></div>
     </div>
     <div class="bp-grid">
@@ -248,12 +266,17 @@
       <div><label>时长 DURATION</label><b id="bp-duration">90 分钟</b></div>
       <div><label>距离 DISTANCE</label><b id="bp-distance">—</b></div>
     </div>
-    <div class="bp-tear-line"><i></i></div>
+    <div class="bp-tear-line"><i></i><span class="bp-scissors">✂</span></div>
     <div class="bp-stub" id="bp-stub">
       <div class="bp-barcode"></div>
-      <div class="bp-stub-text" id="bp-stub-text">SHA → SZX · 6F</div>
+      <div class="bp-stub-main">
+        <div class="bp-stub-text" id="bp-stub-text">SHA → SZX · 6F</div>
+        <div class="bp-stub-sub">横向滑动撕下此段 · 值机</div>
+      </div>
+      <div class="bp-stub-seat" id="bp-stub-seat">6F</div>
     </div>
   </div>
+  <div class="tear-hint" id="tear-hint"><span class="tear-chevrons">‹‹‹</span> 滑动撕票值机 <span class="tear-chevrons right">›››</span></div>
   <button class="focus-row hidden" id="focus-row" type="button">
     <span class="focus-row-left">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
@@ -261,7 +284,6 @@
     </span>
     <span class="chev">›</span>
   </button>
-  <button class="white-btn" id="btn-checkin" type="button">值机</button>
   <button class="white-btn hidden" id="btn-boarding" type="button">准备登机</button>
 
   <div class="sheet hidden" id="focus-sheet">
@@ -335,6 +357,7 @@
   <div class="layer-panel hidden" id="layer-panel">
     <div class="layer-head"><b>地图样式</b><button id="layer-close" type="button" aria-label="关闭">✕</button></div>
     <div class="layer-grid" id="layer-grid"></div>
+    <div class="layer-note">推荐「夜航·地名正向」：任何航向地名都正着。带注记样式南向飞行时地名会随地图旋转。</div>
     <label class="terrain-row"><span>地形</span><input type="checkbox" id="terrain-toggle"><i class="switch"></i></label>
   </div>
 
