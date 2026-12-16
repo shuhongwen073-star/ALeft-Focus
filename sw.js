@@ -8,7 +8,7 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
 const TILE_CACHE = 'focus-flight-tiles-v1'; // 瓦片缓存跨版本保留，更新不清空地图
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];

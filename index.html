@@ -298,6 +298,7 @@
 <!-- ===== 舱门关闭 ===== -->
 <section id="door" class="screen">
   <div class="door-bg"></div>
+  <div class="door-chips" aria-hidden="true"><span class="door-chip" id="door-chip-from">SHA</span><span class="door-chip to" id="door-chip-to">SZX</span></div>
   <div class="door-visual">
     <svg viewBox="-3 -3 30 30" class="door-plane" aria-hidden="true"><path d="M12 2.2c.9 0 1.7 1 1.7 2.6v4.1l7.6 4.4v2.5l-7.6-2.2v4.3l2.4 1.8v2.1l-4.1-1.1-4.1 1.1v-2.1l2.4-1.8v-4.3l-7.6 2.2v-2.5l7.6-4.4V4.8c0-1.6.8-2.6 1.7-2.6Z" fill="#fff" transform="rotate(24 12 12)"/></svg>
   </div>
@@ -354,6 +355,17 @@
     </div>
   </div>
 
+  <div class="grid-panel hidden" id="grid-panel">
+    <div class="layer-head"><b>功能</b><button id="grid-close" type="button" aria-label="关闭">✕</button></div>
+    <div class="grid-seat" id="grid-seat-info">座位 12A · 学习场景</div>
+    <button class="grid-item" id="grid-pause" type="button"><span>⏸</span>暂停</button>
+    <button class="grid-item" id="grid-noise" type="button"><span>≋</span>白噪音</button>
+    <button class="grid-item" id="grid-layers" type="button"><span>◇</span>地图图层</button>
+    <button class="grid-item" id="grid-cabin" type="button"><span>⌂</span>座位信息</button>
+    <button class="grid-item hidden" id="btn-land" type="button"><span>✓</span>落地结算</button>
+    <button class="grid-item danger" id="btn-divert" type="button"><span>⚠</span>备降结束</button>
+  </div>
+
   <div class="layer-panel hidden" id="layer-panel">
     <div class="layer-head"><b>地图样式</b><button id="layer-close" type="button" aria-label="关闭">✕</button></div>
     <div class="layer-grid" id="layer-grid"></div>
@@ -377,10 +389,6 @@
       <div class="remain-card">
         <b id="remain-time">0</b><span id="remain-time-label">剩余时间 min</span>
       </div>
-    </div>
-    <div class="flight-actions">
-      <button class="white-btn slim hidden" id="btn-land" type="button">落地结算</button>
-      <button class="ghost-btn" id="btn-divert" type="button">备降结束</button>
     </div>
     <span id="remain-pct" class="hidden">0%</span>
   </div>

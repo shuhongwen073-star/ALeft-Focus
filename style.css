@@ -432,3 +432,63 @@ input{font:inherit;color:inherit}
 .switch-list .sr-code{font-weight:800;color:#f7c948}
 .switch-list small{color:#8b96a3}
 @media (max-width:360px){.bp-brand small{display:none}.bp-class{font-size:8.5px}.bp-grid b{font-size:13.5px}#bp-duration,#bp-distance{font-size:12.5px}}
+
+/* ===== v8：逐帧动画对齐 + 功能面板 + 黄牌锚定 ===== */
+/* 首页元素错峰入场（共享缓动） */
+#home.enter .home-hello,#home.enter .home-airport,#home.enter .home-head-right{animation:rise-in .55s cubic-bezier(.22,1,.36,1) both}
+#home.enter .home-airport{animation-delay:.06s}
+#home.enter #btn-ready{animation:rise-in .55s cubic-bezier(.22,1,.36,1) .12s both}
+#home.enter .stack-card{animation:rise-in .6s cubic-bezier(.22,1,.36,1) both}
+#home.enter .stack-card.c1{animation-delay:.18s}
+#home.enter .stack-card.c2{animation-delay:.26s}
+#home.enter .stack-card.c3{animation-delay:.34s}
+#home.enter .home-stats{animation:rise-in .6s cubic-bezier(.22,1,.36,1) .42s both}
+@keyframes rise-in{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.home-bg{transition:opacity .6s ease}
+#mode{transition:background .3s linear}
+/* 选机场：底部面板滑入、卡片上滑错峰、黄牌弹入/淡出 */
+#picker.enter .picker-bottom{animation:picker-bottom-in .55s cubic-bezier(.22,1,.36,1) both}
+@keyframes picker-bottom-in{from{opacity:0;transform:translateY(90px)}to{opacity:1;transform:none}}
+#picker.enter .picker-head,#picker.enter .picker-count,#picker.enter .picker-zoom{animation:rise-in .5s cubic-bezier(.22,1,.36,1) .1s both}
+.dest-card{animation:card-rise .5s cubic-bezier(.22,1,.36,1) both}
+@keyframes card-rise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+.dest-card.selected{animation:none}
+.airport-tag{transform-origin:50% 100%;transition:background .25s,color .25s,opacity .28s ease}
+.airport-tag.tag-in{animation:tag-pop .5s cubic-bezier(.2,1.7,.35,1) both}
+@keyframes tag-pop{0%{opacity:0;scale:.4}60%{opacity:1;scale:1.12}100%{opacity:1;scale:1}}
+.airport-tag.tag-out{opacity:0!important;scale:.6;pointer-events:none}
+/* 选座：座位行错峰、场景面板微弹性 */
+.seat-row{animation:rise-in .45s cubic-bezier(.22,1,.36,1) both}
+.sheet-card{animation:sheet-spring .45s cubic-bezier(.2,1.35,.36,1)}
+@keyframes sheet-spring{from{transform:translateY(90px);opacity:.4}60%{transform:translateY(-6px);opacity:1}100%{transform:none;opacity:1}}
+/* 登机牌 3D 翻折升起 */
+#ticket{perspective:1100px}
+.boarding-pass{animation:bp-flip .7s cubic-bezier(.22,1,.36,1)}
+@keyframes bp-flip{0%{transform:translateY(130px) rotateX(24deg) scale(.96);opacity:0}55%{opacity:1}100%{transform:translateY(0) rotateX(0) scale(1);opacity:1}}
+/* 舱门：虚化黄牌 + 背景模糊 */
+.door-chips{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.door-chip{position:absolute;left:16%;top:16%;background:#f7c948;color:#231a00;font-weight:900;font-size:15px;
+  padding:8px 14px;border-radius:11px;filter:blur(3px);opacity:.55;transform:rotate(-7deg)}
+.door-chip.to{left:auto;right:14%;top:24%;background:#fff;color:#0b0d10;transform:rotate(6deg)}
+#door.enter .door-chip{animation:rise-in .7s cubic-bezier(.22,1,.36,1) both}
+#door.enter h2{animation:rise-in .55s cubic-bezier(.22,1,.36,1) .15s both}
+#door.enter p{animation:rise-in .55s cubic-bezier(.22,1,.36,1) .24s both}
+#door.enter .white-btn{animation:rise-in .55s cubic-bezier(.22,1,.36,1) .34s both}
+/* 飞行功能面板（四宫格，深色玻璃） */
+.grid-panel{position:absolute;left:74px;top:50%;transform:translateY(-58%);width:min(64vw,248px);
+  padding:16px;z-index:14;background:rgba(20,24,31,.88);border:1px solid rgba(255,255,255,.14);border-radius:24px;
+  box-shadow:0 22px 48px rgba(0,0,0,.6);backdrop-filter:blur(18px);animation:grid-in .34s cubic-bezier(.2,1.35,.36,1)}
+@keyframes grid-in{from{opacity:0;transform:translateY(-58%) translateX(-18px) scale(.96)}to{opacity:1;transform:translateY(-58%) translateX(0) scale(1)}}
+.grid-seat{color:#98a3af;font-size:13px;margin:-4px 2px 12px}
+.grid-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px 14px;border-radius:15px;
+  background:rgba(255,255,255,.06);color:#fff;font-weight:700;font-size:15px;margin-top:8px;transition:transform .15s,background .2s}
+.grid-item:active{transform:scale(.97);background:rgba(255,255,255,.12)}
+.grid-item span{width:22px;text-align:center;color:#f7c948;font-size:16px}
+.grid-item.danger{background:rgba(226,59,59,.16);color:#ff8a7a}
+.grid-item.danger span{color:#ff8a7a}
+#btn-land.grid-item{background:rgba(34,197,94,.18);color:#7ee2a3}
+#btn-land.grid-item span{color:#7ee2a3}
+/* 飞行底部只留里程/时间卡 */
+.flight-bottom .remain-card{animation:rise-in .5s cubic-bezier(.22,1,.36,1) both}
+.flight-bottom .remain-card:last-child{animation-delay:.08s}
+@media (prefers-reduced-motion:reduce){.screen.enter,.dest-card,.airport-tag.tag-in{animation-duration:.01s}}
