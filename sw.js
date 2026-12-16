@@ -8,9 +8,9 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
-const TILE_CACHE = `focus-flight-tiles-${VERSION}`;
+const TILE_CACHE = 'focus-flight-tiles-v1'; // 瓦片缓存跨版本保留，更新不清空地图
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];
 
 const SHELL_FILES = [
@@ -87,7 +87,8 @@ async function handleTile(request) {
 async function handleShell(request, event) {
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(request, { ignoreSearch: true });
-  const network = fetch(request)
+  // 激进更新：导航与外壳资源绕过 HTTP 缓存拿最新版
+  const network = fetch(request, { cache: 'no-cache' })
     .then(async (response) => {
       if (response.ok && new URL(request.url).origin === self.location.origin) {
         await cache.put(request, response.clone());
@@ -95,8 +96,17 @@ async function handleShell(request, event) {
       return response;
     })
     .catch(() => null);
+  if (request.mode === 'navigate') {
+    // 导航 network-first：有网必拿新版 HTML（配合页面 controllerchange 自动刷新）
+    const fresh = await network;
+    if (fresh) return fresh;
+    if (cached) return cached;
+    const fallback = await cache.match('index.html');
+    if (fallback) return fallback;
+    throw new Error('offline and not cached');
+  }
   if (cached) {
-    // stale-while-revalidate：先用缓存秒开，后台更新，下次打开即新版
+    // 外壳资源 stale-while-revalidate；新 SW 接管后页面会自动刷新一次拿到新资源
     if (event) event.waitUntil(network);
     return cached;
   }

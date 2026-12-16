@@ -56,7 +56,7 @@ input{font:inherit;color:inherit}
 #intro-logo{position:absolute;display:flex;align-items:flex-start;color:#fff;opacity:0;transform:scale(.7);transition:opacity .45s,transform .6s cubic-bezier(.2,1.5,.3,1)}
 #intro-logo.show{opacity:1;transform:scale(1)}
 .logo-a{font-size:88px;font-weight:800;line-height:1}
-.logo-plane{font-size:26px;margin-top:6px;color:#ffd84d;transform:rotate(45deg)}
+.logo-plane{font-size:26px;margin-top:6px;color:#ffffff;transform:rotate(45deg);text-shadow:0 2px 8px rgba(0,0,0,.5)}
 .intro-line{width:0;height:1px;background:rgba(255,255,255,.65);margin-top:26px;transition:width .8s ease}
 .intro-line.grow{width:min(62vw,300px)}
 
@@ -136,11 +136,16 @@ input{font:inherit;color:inherit}
 .search-results .sr-code{font-weight:800;color:#f7c948;letter-spacing:.06em}
 .search-results .sr-meta{color:#8b96a3;font-size:13px}
 #picker-markers{position:absolute;inset:0;pointer-events:none;z-index:6}
-.airport-tag{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;background:#f7c948;color:#231a00;
+.airport-tag{position:absolute;left:0;top:0;will-change:transform;pointer-events:auto;background:#f7c948;color:#231a00;
   font-weight:900;font-size:12px;padding:6px 9px;border-radius:9px;box-shadow:0 8px 18px rgba(0,0,0,.5);white-space:nowrap;
-  transition:background .25s,color .25s,transform .3s cubic-bezier(.2,1.6,.35,1),left .12s linear,top .12s linear}
+  transition:background .25s,color .25s}
+.airport-tag:active{filter:brightness(1.08)}
+.picker-zoom{position:absolute;right:14px;top:calc(132px + env(safe-area-inset-top));z-index:10;display:flex;flex-direction:column;gap:10px;align-items:center}
+.picker-count{position:absolute;left:16px;top:calc(70px + env(safe-area-inset-top));z-index:9;pointer-events:none;
+  background:rgba(18,21,27,.78);border:1px solid rgba(255,255,255,.13);border-radius:999px;padding:7px 13px;
+  font-size:12px;font-weight:700;color:#e8ecf0;backdrop-filter:blur(12px)}
 .airport-tag::after{content:"";position:absolute;left:50%;bottom:-5px;transform:translateX(-50%);border:5px solid transparent;border-top-color:#f7c948;border-bottom:0;transition:border-top-color .25s}
-.airport-tag.selected{background:#fff;color:#0b0d10;transform:translate(-50%,-100%) scale(1.18)}
+.airport-tag.selected{background:#fff;color:#0b0d10}
 .airport-tag.selected::after{border-top-color:#fff}
 .picker-bottom{position:absolute;left:0;right:0;bottom:0;z-index:10;display:flex;flex-direction:column;
   background:linear-gradient(180deg,transparent,rgba(7,9,12,.72) 26%,rgba(7,9,12,.94));padding-top:34px}
@@ -236,7 +241,7 @@ input{font:inherit;color:inherit}
 .bp-city{display:block;color:#98a3af;font-size:14px;margin-bottom:2px}
 .bp-route b{display:block;font-size:46px;letter-spacing:.03em;line-height:1.05}
 .bp-route .right{text-align:right}
-.bp-plane{font-size:26px;color:#f7c948;transform:rotate(45deg)}
+.bp-plane{font-size:26px;color:#ffffff;transform:rotate(45deg);text-shadow:0 2px 8px rgba(0,0,0,.55)}
 .bp-grid{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:14px 10px;margin-top:18px}
 .bp-grid label{display:block;font-size:10px;color:#7d8794;letter-spacing:.14em;margin-bottom:4px;white-space:nowrap}
 .bp-grid b{font-size:16px}
