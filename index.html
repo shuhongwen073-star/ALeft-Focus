@@ -10,6 +10,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://webrd01.is.autonavi.com" crossorigin>
+<link rel="preconnect" href="https://webrd02.is.autonavi.com" crossorigin>
+<link rel="preconnect" href="https://webrd03.is.autonavi.com" crossorigin>
+<link rel="preconnect" href="https://webrd04.is.autonavi.com" crossorigin>
+<link rel="preconnect" href="https://wprd01.is.autonavi.com" crossorigin>
+<link rel="dns-prefetch" href="https://wprd02.is.autonavi.com">
+<link rel="dns-prefetch" href="https://wprd03.is.autonavi.com">
+<link rel="dns-prefetch" href="https://wprd04.is.autonavi.com">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -213,7 +221,7 @@
   <div id="flight-3d" class="hidden">
     <div class="sky3d"></div>
     <div class="clouds"></div>
-    <div class="plane3d" id="plane3d">✈</div>
+    <canvas class="plane3d-canvas" id="plane3d-canvas"></canvas>
     <div class="flight3d-route" id="flight3d-route">SHA → SZX</div>
   </div>
   <div class="map-attrib">© 高德地图</div>

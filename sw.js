@@ -8,7 +8,7 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
 const TILE_CACHE = `focus-flight-tiles-${VERSION}`;
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];
@@ -63,13 +63,17 @@ async function trimTileCache(cache) {
 
 async function handleTile(request) {
   const cache = await caches.open(TILE_CACHE);
-  const cached = await cache.match(request);
+  // 缓存键归一化：同一瓦片经 webrd01-04/wprd01-04 任一域名只存一份，命中率拉满
+  const u = new URL(request.url);
+  u.hostname = u.hostname.replace(/^(webrd|wprd)0[1-4]/, '$101');
+  const key = u.toString();
+  const cached = await cache.match(key);
   if (cached) return cached;
 
   const response = await fetch(request);
   // opaque response（跨域 no-cors）status 为 0、ok 为 false，也要缓存
   if (response.ok || response.type === 'opaque') {
-    await cache.put(request, response.clone());
+    await cache.put(key, response.clone());
     tilePutsSinceCheck += 1;
     if (tilePutsSinceCheck >= TILE_CHECK_EVERY) {
       tilePutsSinceCheck = 0;
@@ -80,25 +84,29 @@ async function handleTile(request) {
   return response;
 }
 
-async function handleShell(request) {
+async function handleShell(request, event) {
   const cache = await caches.open(SHELL_CACHE);
   const cached = await cache.match(request, { ignoreSearch: true });
-  if (cached) return cached;
-
-  try {
-    const response = await fetch(request);
-    if (response.ok && new URL(request.url).origin === self.location.origin) {
-      await cache.put(request, response.clone());
-    }
-    return response;
-  } catch (err) {
-    // 离线且未命中：导航请求回退到外壳 index.html
-    if (request.mode === 'navigate') {
-      const fallback = await cache.match('index.html');
-      if (fallback) return fallback;
-    }
-    throw err;
+  const network = fetch(request)
+    .then(async (response) => {
+      if (response.ok && new URL(request.url).origin === self.location.origin) {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    })
+    .catch(() => null);
+  if (cached) {
+    // stale-while-revalidate：先用缓存秒开，后台更新，下次打开即新版
+    if (event) event.waitUntil(network);
+    return cached;
   }
+  const response = await network;
+  if (response) return response;
+  if (request.mode === 'navigate') {
+    const fallback = await cache.match('index.html');
+    if (fallback) return fallback;
+  }
+  throw new Error('offline and not cached');
 }
 
 self.addEventListener('fetch', (event) => {
@@ -115,7 +123,7 @@ self.addEventListener('fetch', (event) => {
   if (url.hostname.includes('autonavi.com')) {
     event.respondWith(handleTile(request));
   } else if (url.origin === self.location.origin) {
-    event.respondWith(handleShell(request));
+    event.respondWith(handleShell(request, event));
   }
   // 其他跨域请求不拦截，走浏览器默认网络
 });
