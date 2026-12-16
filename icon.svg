@@ -6,7 +6,7 @@
   <path d="M 256 118 L 392 410 L 318 410 L 256 262 L 194 410 L 120 410 Z" fill="#ffffff"/>
   <rect x="185" y="330" width="142" height="26" fill="#ffffff"/>
   <!-- small plane at end of route -->
-  <g transform="translate(416 118) rotate(38)" fill="#ffffff">
+  <g transform="translate(398 112) rotate(38) scale(0.9)" fill="#ffffff">
     <path d="M 0 -34 L 9 6 L 34 22 L 34 34 L 8 24 L 6 40 L 14 48 L 14 56 L 0 50 L -14 56 L -14 48 L -6 40 L -8 24 L -34 34 L -34 22 L -9 6 Z"/>
   </g>
 </svg>
