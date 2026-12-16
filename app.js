@@ -19,15 +19,19 @@ const state={
   records: store.get('records',[]),
   visited: store.get('visited',[]),
   screen:'intro',
-  mode:'pomodoro',
+  mode:'countdown',
   durationMin:90,
   dest:null,
   seat:'12A',
   scene:'学习',
-  flightNo:'AF'+String(1000+Math.floor(Math.random()*9000)),
+  seatChosen:false,
+  flightNo:genFlightNo(),
 };
 if(!byCode[state.current]) state.current='SHA';
 const origin=()=>byCode[state.current];
+function genFlightNo(){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';return L[Math.floor(Math.random()*L.length)]+L[Math.floor(Math.random()*L.length)]+String(1000+Math.floor(Math.random()*9000));}
+function fullName(a){return a.name.includes('机场')?a.name:a.name+(a.tier===1?'国际机场':'机场');}
+function fmtDur(m){m=Math.round(m);if(m<60)return m+'m';const h=Math.floor(m/60),r=m%60;return r?h+'h'+r+'m':h+'h';}
 
 /* ---------- 地理 ---------- */
 const R=6371, rad=d=>d*Math.PI/180;
@@ -82,7 +86,7 @@ AIRPORTS.forEach(a=>{const g=wgs2gcj(a.lat,a.lng);a.glat=g.lat;a.glng=g.lng;});
 const TILE=256;
 const tileCache=new Map(); // key -> {img,ok}
 const tileQueue=[]; let tileActive=0; const TILE_CONC=24; // 4域名×6连接拉满
-let mapStyle='day', terrainOn=false;
+let mapStyle='night', terrainOn=false;
 const STYLES={
   day:      {label:'日间', filter:'none', sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)'},
   night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.92)', sw:'linear-gradient(135deg,#101a2a,#274b63)'},
@@ -206,7 +210,7 @@ class MapView{
     if(!this.w)return;
     const {ctx,w,h,dpr}=this;
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.fillStyle='#e8efe9'; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=mapStyle==='day'||mapStyle==='retro'?'#e8efe9':'#0b0e13'; ctx.fillRect(0,0,w,h);
     const z=clamp(Math.ceil(this.zoom),3,18), f=2**(this.zoom-z); // 瓦片只缩小不放大
     const c=project(this.center.lat,this.center.lng,z);
     const cosR=Math.cos(-this.rotation), sinR=Math.sin(-this.rotation);
@@ -250,13 +254,13 @@ class MapView{
     return false;
   }
 }
-function drawRoute(ctx,view,a,b,progress){
+function drawRoute(ctx,view,a,b,progress,color){
   const steps=64; ctx.save();
-  ctx.strokeStyle='rgba(226,59,59,.28)'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
+  ctx.strokeStyle=color?color+'55':'rgba(226,59,59,.28)'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath();
   for(let i=0;i<=steps;i++){const p=gcPoint(a,b,i/steps),g=wgs2gcj(p.lat,p.lng),s=view.toScreen(g.lat,g.lng);
     i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);}
   ctx.stroke();
-  ctx.strokeStyle='#e23b3b'; ctx.lineWidth=3.2; ctx.beginPath();
+  ctx.strokeStyle=color||'#e23b3b'; ctx.lineWidth=3.2; ctx.beginPath();
   const upto=Math.max(1,Math.round(steps*clamp(progress,0,1)));
   for(let i=0;i<=upto;i++){const p=gcPoint(a,b,i/steps),g=wgs2gcj(p.lat,p.lng),s=view.toScreen(g.lat,g.lng);
     i?ctx.lineTo(s.x,s.y):ctx.moveTo(s.x,s.y);}
@@ -264,7 +268,7 @@ function drawRoute(ctx,view,a,b,progress){
 }
 function drawPlane(ctx,x,y,angle,size,color){
   ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
-  ctx.fillStyle=color||'#173d2a';
+  ctx.fillStyle=color||'#ffffff';
   ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=8; ctx.shadowOffsetY=3;
   const s=size/2;
   ctx.beginPath();
@@ -281,13 +285,13 @@ function drawAirportChip(ctx,view,a,highlight){
   const s=view.toScreen(a.glat,a.glng);
   ctx.save();
   ctx.font='800 13px -apple-system,"PingFang SC",sans-serif';
-  const label=a.code, tw=ctx.measureText(label).width+18;
+  const label='✈ '+a.code, tw=ctx.measureText(label).width+18;
   ctx.fillStyle=highlight?'#ffffff':'#f7c948';
   ctx.shadowColor='rgba(0,0,0,.25)'; ctx.shadowBlur=8; ctx.shadowOffsetY=3;
   roundRect(ctx,s.x-tw/2,s.y-34,tw,24,8); ctx.fill();
   ctx.shadowColor='transparent';
   ctx.beginPath(); ctx.moveTo(s.x-5,s.y-10); ctx.lineTo(s.x+5,s.y-10); ctx.lineTo(s.x,s.y-3); ctx.closePath(); ctx.fill();
-  ctx.fillStyle='#3a2c00'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='#231a00'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(label,s.x,s.y-21.5);
   ctx.restore();
   return s;
@@ -301,7 +305,13 @@ function roundRect(ctx,x,y,w,h,r){
 /* ---------- 屏幕切换 ---------- */
 let rafId=null;
 function show(id){
-  $$('.screen').forEach(el=>el.classList.toggle('active',el.id===id));
+  const prev=state.screen;
+  $$('.screen').forEach(el=>{
+    const on=el.id===id;
+    el.classList.toggle('active',on);
+    if(on&&prev!==id){el.classList.remove('enter','enter-back');void el.offsetWidth;
+      if(prev!=='intro')el.classList.add('enter');}
+  });
   state.screen=id;
   if(id==='home')renderHome();
   if(id==='picker')enterPicker();
@@ -367,7 +377,7 @@ function playIntro(){
 function renderHome(){
   const o=origin(), h=new Date().getHours();
   $('#home-hello').textContent=h<6?'夜深了':h<12?'早上好':h<14?'中午好':h<18?'下午好':'晚上好';
-  $('#home-airport-name').textContent=o.name;
+  $('#home-airport-name').textContent=fullName(o);
   $('#home-airport-code').textContent=o.code;
   const mins=state.records.reduce((s,r)=>s+(r.minutes||0),0);
   $('#stat-flights').textContent=state.records.length;
@@ -375,9 +385,13 @@ function renderHome(){
   $('#stat-visited').textContent=state.visited.length;
   const weekAgo=Date.now()-7*864e5;
   const week=state.records.filter(r=>r.at>weekAgo).reduce((s,r)=>s+(r.minutes||0),0);
-  $('#card-rank-sub').textContent=`本周 ${week} 分钟`;
+  $('#card-rank-sub').textContent=`本周专注 ${week} 分钟 · 共 ${state.records.length} 趟`;
+  $('#card-archive-sub').textContent=state.visited.length?`已到达 ${state.visited.length} 个机场 · 查看图鉴`:'飞行记录与到达图鉴';
+  $('#archive-dot').style.display=state.records.length?'inline-block':'none';
 }
-$('#btn-ready').addEventListener('click',()=>{vibrate(12);show('mode');});
+$('#btn-ready').addEventListener('click',e=>{vibrate(12);
+  const btn=e.currentTarget; btn.classList.add('expanding');
+  setTimeout(()=>{btn.classList.remove('expanding');show('mode');},240);});
 $('#card-plan').addEventListener('click',()=>show('mode'));
 $('#card-archive').addEventListener('click',()=>show('archive'));
 $('#card-rank').addEventListener('click',()=>show('archive'));
@@ -400,11 +414,12 @@ function renderSwitchList(q){
   const list=$('#switch-list'); list.innerHTML='';
   searchAirports(q,40).forEach(a=>{
     const b=document.createElement('button'); b.type='button';
-    b.innerHTML=`<span>${a.name} <small style="color:#5b7566">${a.city}</small></span><span class="sr-code">${a.code}</span>`;
+    b.innerHTML=`<span>${a.name} <small>${a.city}</small></span><span class="sr-code">${a.code}</span>`;
     b.addEventListener('click',()=>{
       state.current=a.code; store.set('current',a.code);
       $('#switch-sheet').classList.add('hidden');
       renderHome(); toast(`出发机场已切换为${a.name}`);
+      const hb=$('#home-airport-btn');hb.classList.remove('pop');void hb.offsetWidth;hb.classList.add('pop');
       prefetchTiles(tilesAround(a.glat,a.glng,10,2));
     });
     list.appendChild(b);
@@ -418,15 +433,30 @@ function searchAirports(q,limit){
   return pool.slice(0,limit||30);
 }
 
-/* ---------- 模式页 ---------- */
+/* ---------- 模式页：倒计时 / 正计时 / 联飞（滑动视差） ---------- */
 const modeTrack=$('#mode-track');
-modeTrack.addEventListener('scroll',()=>{
-  const idx=Math.round(modeTrack.scrollLeft/modeTrack.clientWidth);
-  $$('.mode-dots i').forEach((d,i)=>d.classList.toggle('on',i===idx));
-  state.mode=idx===0?'pomodoro':'long';
-  if(state.mode==='pomodoro')state.durationMin=25;
-},{passive:true});
-$('#btn-mode-next').addEventListener('click',()=>{vibrate(12);show('picker');});
+const MODES=['countdown','countup','group'];
+const MODE_LABEL={countdown:'选择 倒计时',countup:'选择 正计时',group:'选择 联飞模式'};
+function syncMode(){
+  const w=modeTrack.clientWidth||innerWidth;
+  const pos=modeTrack.scrollLeft/w;
+  const idx=clamp(Math.round(pos),0,2);
+  $$('#mode-dots i').forEach((d,i)=>d.classList.toggle('on',i===idx));
+  state.mode=MODES[idx];
+  $('#btn-mode-next').textContent=MODE_LABEL[state.mode];
+  // 视差：文字随滑动横移+淡出，背景光晕跟随
+  $$('.mode-page').forEach((pg,i)=>{
+    const off=pos-i;
+    pg.style.transform=`translateX(${off*-46}px)`;
+    pg.style.opacity=String(clamp(1-Math.abs(off)*0.75,0.15,1));
+  });
+}
+modeTrack.addEventListener('scroll',()=>requestAnimationFrame(syncMode),{passive:true});
+$('#btn-mode-next').addEventListener('click',()=>{
+  vibrate(12);
+  if(state.mode==='group'){toast('联飞模式即将推出，敬请期待');vibrate([16,40,16]);return;}
+  show('picker');
+});
 
 /* ---------- 选机场 ---------- */
 const pickerView=new MapView($('#picker-map'));
@@ -437,8 +467,9 @@ function enterPicker(){
   pickerView.resize();
   pickerView.center={lat:o.glat,lng:o.glng};
   pickerView.rotation=0; pickerView.anchorY=0.46;
-  if(state.mode==='pomodoro')state.durationMin=25;
   updateRuler(true);
+  pickerView.zoom=lerp(pickerView.zoom||zoomForRange(pickerRangeKm),zoomForRange(pickerRangeKm),0.16); // 相机连续缩放不跳
+  renderDestCards();
   prefetchTiles([...tilesAround(o.glat,o.glng,8,2),...tilesAround(o.glat,o.glng,9,2)]);
   drawPicker();
 }
@@ -475,23 +506,23 @@ function drawPicker(){
     const r=Math.abs(c.y-es.y);
     ctx.save();
     ctx.beginPath(); ctx.arc(c.x,c.y,r,0,Math.PI*2);
-    ctx.fillStyle='rgba(46,139,92,.08)'; ctx.fill();
-    ctx.strokeStyle='rgba(29,92,61,.55)'; ctx.lineWidth=1.6; ctx.setLineDash([7,6]); ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,.07)'; ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.5)'; ctx.lineWidth=1.6; ctx.stroke();
     ctx.restore();
-    if(state.dest)drawRoute(ctx,view,o,state.dest,1);
+    if(state.dest)drawRoute(ctx,view,o,state.dest,1,'#ffffff');
     drawAirportChip(ctx,view,o,true);
-    // 脉冲定位点
+    // 中心黑点白圈定位
     const t=(performance.now()%1800)/1800;
     ctx.save();
-    ctx.beginPath(); ctx.arc(c.x,c.y,7+t*20,0,Math.PI*2);
-    ctx.strokeStyle=`rgba(31,174,98,${0.65*(1-t)})`; ctx.lineWidth=2.4; ctx.stroke();
-    ctx.beginPath(); ctx.arc(c.x,c.y,6,0,Math.PI*2); ctx.fillStyle='#1fae62'; ctx.fill();
-    ctx.lineWidth=2.4; ctx.strokeStyle='#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(c.x,c.y,9+t*22,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(255,255,255,${0.5*(1-t)})`; ctx.lineWidth=2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(c.x,c.y,8,0,Math.PI*2); ctx.fillStyle='#0b0d10'; ctx.fill();
+    ctx.lineWidth=3; ctx.strokeStyle='#fff'; ctx.stroke();
     ctx.restore();
   };
   pickerView.draw();
   const mk=`${Math.round(pickerRangeKm)}|${state.dest?state.dest.code:''}|${pickerView.w}x${pickerView.h}`;
-  if(mk!==pickerMarkerKey){pickerMarkerKey=mk;renderPickerMarkers();}
+  if(mk!==pickerMarkerKey){pickerMarkerKey=mk;renderPickerMarkers();renderDestCards();}
   requestAnimationFrame(drawPicker);
 }
 function renderPickerMarkers(){
@@ -501,13 +532,13 @@ function renderPickerMarkers(){
   for(const {a} of cand){
     if(placed.length>=12)break;
     const s=pickerView.toScreen(a.glat,a.glng);
-    if(s.x<34||s.x>pickerView.w-34||s.y<90||s.y>pickerView.h-210)continue;
+    if(s.x<34||s.x>pickerView.w-34||s.y<90||s.y>pickerView.h-300)continue;
     if(placed.some(p=>Math.hypot(p.x-s.x,p.y-s.y)<74))continue;
     placed.push(s); keep.add(a.code);
     let el=wrap.querySelector(`[data-code="${a.code}"]`);
     if(!el){
       el=document.createElement('button'); el.type='button'; el.className='airport-tag';
-      el.dataset.code=a.code; el.textContent=`${a.city} ${a.code}`;
+      el.dataset.code=a.code; el.textContent=`✈ ${a.code}`;
       el.addEventListener('click',()=>selectDest(byCode[a.code]));
       wrap.appendChild(el);
     }
@@ -516,20 +547,49 @@ function renderPickerMarkers(){
   }
   [...wrap.children].forEach(el=>{if(!keep.has(el.dataset.code))el.remove();});
 }
+function flightMinutes(o,a){return Math.round(haversine(o,a)/12.5)+25;}
+function renderDestCards(){
+  const wrap=$('#dest-cards'); if(!wrap)return;
+  const o=origin();
+  const list=visibleAirports().slice(0,30);
+  wrap.innerHTML='';
+  list.forEach(({a})=>{
+    const b=document.createElement('button'); b.type='button';
+    b.className='dest-card'+(state.dest&&state.dest.code===a.code?' selected':'');
+    b.dataset.code=a.code;
+    b.innerHTML=`<span class="tag">✈ ${a.code}</span><span class="city">${a.city}</span><span class="mins">${fmtDur(flightMinutes(o,a))}</span>`;
+    b.addEventListener('click',()=>selectDest(byCode[a.code]));
+    wrap.appendChild(b);
+  });
+  if(state.dest){
+    const sel=wrap.querySelector('.dest-card.selected');
+    if(sel&&sel.scrollIntoView)try{sel.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});}catch(e){}
+  }
+}
 function selectDest(a){
   if(!a||a.code===state.current)return;
   state.dest=a; vibrate(18);
   const o=origin(), d=haversine(o,a);
-  const flightMin=Math.round(d/12.5)+25;
-  if(flightMin>state.durationMin&&state.mode==='long'){
-    state.durationMin=clamp(flightMin,10,720); updateRuler(true);
-  }
-  $('#rc-from').textContent=o.code; $('#rc-to').textContent=a.code;
-  $('#rc-meta').textContent=`${o.city} → ${a.city} · ${Math.round(d).toLocaleString()} km · 约 ${flightMin} 分钟`;
-  $('#route-card').classList.remove('hidden');
+  const fm=flightMinutes(o,a);
+  if(state.mode==='countup')state.durationMin=clamp(fm,10,720);
+  else if(fm>state.durationMin)state.durationMin=clamp(fm,10,720);
+  updateRuler(true);
+  const btn=$('#btn-start-flight');
+  btn.disabled=false; btn.textContent='开始起飞';
   $('#search-results').classList.add('hidden');
+  $('#picker-search-box').classList.add('hidden');
+  renderDestCards(); pickerMarkerKey=''; // 黄牌与卡片联动刷新
   startCorridorPrefetch(o,a); // 选中即预取走廊
 }
+$('#btn-picker-search').addEventListener('click',()=>{
+  const box=$('#picker-search-box');
+  box.classList.toggle('hidden');
+  if(!box.classList.contains('hidden'))$('#airport-search').focus();
+  else $('#search-results').classList.add('hidden');
+});
+$('#btn-picker-warn').addEventListener('click',()=>{
+  toast(state.mode==='countup'?'正计时：拉范围选目的地，学多久飞多久':'拉动刻度定专注时长，圈内机场可选');
+});
 $('#airport-search').addEventListener('input',e=>{
   const q=e.target.value.trim(), box=$('#search-results');
   if(!q){box.classList.add('hidden');return;}
@@ -548,12 +608,21 @@ $('#airport-search').addEventListener('input',e=>{
 /* 刻度尺：指针拖动式，边界重锚不卡死 */
 const ruler=$('#ruler'), rulerStrip=$('#ruler-strip');
 const PX_PER_MIN=2.2; let rulerOffset=0, lastRulerMin=null;
+function renderRulerScale(m){
+  const scale=$('#ruler-scale'); if(!scale)return;
+  const w=ruler.clientWidth||innerWidth;
+  const marks=[15,30,45,60,90,120,180,240,360,480,720];
+  scale.innerHTML=marks.map(v=>{
+    const x=w/2+(v-m)*PX_PER_MIN;
+    return (x>-30&&x<w+30)?`<span style="left:${x}px">${fmtDur(v)}</span>`:'';
+  }).join('');
+}
 function updateRuler(syncStrip){
   const m=clamp(Math.round(state.durationMin),10,720);
   state.durationMin=m;
-  $('#ruler-min').textContent=m;
+  $('#ruler-label').textContent=fmtDur(m);
   pickerRangeKm=rangeForMinutes(m);
-  $('#ruler-range').textContent=`范围约 ${Math.round(pickerRangeKm).toLocaleString()} km`;
+  renderRulerScale(m);
   if(syncStrip){
     rulerOffset=-(m*PX_PER_MIN);
     rulerStrip.style.transform=`translateX(${rulerOffset+ (ruler.clientWidth||innerWidth)/2}px)`;
@@ -635,12 +704,12 @@ function playExtend(){
     extendView.center={lat:lerp(o.glat,fit.center.lat,e),lng:lerp(o.glng,fit.center.lng,e)};
     extendView.zoom=lerp(startZoom,fit.zoom,e);
     extendView.onDraw=(ctx,view)=>{
-      drawRoute(ctx,view,o,d,e);
+      drawRoute(ctx,view,o,d,e,'#ffffff');
       drawAirportChip(ctx,view,o,false);
       drawAirportChip(ctx,view,d,t>0.92);
       const p=gcPoint(o,d,e), g=wgs2gcj(p.lat,p.lng), s=view.toScreen(g.lat,g.lng);
       const ahead=gcPoint(o,d,clamp(e+0.02,0,1)), ag=wgs2gcj(ahead.lat,ahead.lng), as=view.toScreen(ag.lat,ag.lng);
-      drawPlane(ctx,s.x,s.y,Math.atan2(as.x-s.x,-(as.y-s.y)),34,'#173d2a');
+      drawPlane(ctx,s.x,s.y,Math.atan2(as.x-s.x,-(as.y-s.y)),34,'#ffffff');
     };
     extendView.draw();
     if(t>=1&&!landed){landed=true;vibrate([24,40,24]);setTimeout(()=>show('seat'),260);return;}
@@ -650,82 +719,129 @@ function playExtend(){
   $('#extend').onclick=()=>{if(state.screen==='extend')show('seat');};
 }
 
-/* ---------- 选座 ---------- */
+/* ---------- 选座：A C D F + 场景面板 ---------- */
+const SCENE_ICON={'学习':'📚','工作':'💼'};
 (function buildSeats(){
-  const body=$('#plane-body'); const cols=['A','B','C','D','E','F'];
+  const body=$('#plane-body'); const cols=['A','C','D','F'];
   let seed=7; const rand=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
   for(let r=1;r<=30;r++){
     const row=document.createElement('div'); row.className='seat-row';
-    row.innerHTML=`<span class="row-num">${r}</span>`;
     cols.forEach((c,i)=>{
-      if(i===3){const a=document.createElement('span');a.className='seat-aisle';row.appendChild(a);}
+      if(i===2){const n=document.createElement('span');n.className='row-num';
+        n.textContent=String(r).padStart(2,'0');row.appendChild(n);}
       const b=document.createElement('button'); b.type='button'; b.className='seat';
       b.textContent=c; b.dataset.seat=r+c;
       if(rand()<0.34)b.classList.add('taken');
-      if(b.dataset.seat===state.seat){b.classList.remove('taken');b.classList.add('mine');}
       b.addEventListener('click',()=>{
         if(b.classList.contains('taken')){toast('这个座位有人了');return;}
-        $$('.seat.mine').forEach(s=>s.classList.remove('mine'));
-        b.classList.add('mine'); state.seat=b.dataset.seat; vibrate(10);
+        state.seat=b.dataset.seat; vibrate(10);
+        $('#scene-title').textContent='座位 '+state.seat;
+        $('#scene-custom').classList.add('hidden');
+        $('#scene-sheet').classList.remove('hidden');
       });
       row.appendChild(b);
     });
-    const tail=document.createElement('span'); tail.className='row-num'; tail.textContent=r;
-    row.appendChild(tail);
     body.appendChild(row);
   }
 })();
-$$('#scene-row .scene-chip').forEach(ch=>ch.addEventListener('click',()=>{
-  $$('#scene-row .scene-chip').forEach(c=>c.classList.remove('on'));
-  ch.classList.add('on'); state.scene=ch.dataset.scene; vibrate(8);
-}));
-$('#btn-seat-next').addEventListener('click',()=>{renderTicket();show('ticket');});
+function chooseScene(scene){
+  state.scene=scene; state.seatChosen=true; vibrate(14);
+  $$('.seat.mine').forEach(el=>{el.classList.remove('mine');
+    const ic=el.querySelector('.seat-scene-ic'); if(ic)ic.remove();});
+  const el=document.querySelector(`.seat[data-seat="${state.seat}"]`);
+  if(el){el.classList.remove('taken');el.classList.add('mine');
+    const ic=document.createElement('span');ic.className='seat-scene-ic';
+    ic.textContent=SCENE_ICON[scene]||'✦';el.appendChild(ic);}
+  $('#scene-sheet').classList.add('hidden');
+  $('#btn-seat-next').disabled=false;
+  toast(`${state.seat} · ${scene}场景已设定`);
+}
+$$('#scene-sheet .scene-pill[data-scene]').forEach(p=>
+  p.addEventListener('click',()=>chooseScene(p.dataset.scene)));
+$('#scene-add').addEventListener('click',()=>{
+  $('#scene-custom').classList.toggle('hidden');
+  $('#scene-custom-input').focus();
+});
+$('#scene-custom-ok').addEventListener('click',()=>{
+  const v=$('#scene-custom-input').value.trim();
+  if(!v){toast('先写个场景名');return;}
+  chooseScene(v);
+});
+$('#btn-seat-next').addEventListener('click',()=>{
+  if(!state.seatChosen){toast('先点一个座位，设定专注场景');return;}
+  // 座位号飞入登机牌：共享元素过渡
+  const el=document.querySelector(`.seat[data-seat="${state.seat}"]`);
+  const go=()=>{renderTicket();show('ticket');
+    const bs=$('#bp-seat');bs.classList.remove('pop');void bs.offsetWidth;bs.classList.add('pop');};
+  if(el&&el.getBoundingClientRect){
+    const r=el.getBoundingClientRect();
+    const chip=document.createElement('div'); chip.className='fly-seat-chip';
+    chip.textContent=state.seat;
+    chip.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;font-size:15px`;
+    document.body.appendChild(chip);
+    requestAnimationFrame(()=>{chip.style.left='calc(50% - 34px)';chip.style.top='46%';
+      chip.style.width='68px';chip.style.height='52px';chip.style.opacity='0.15';});
+    setTimeout(()=>{chip.remove();go();},560);
+  }else go();
+});
 
-/* ---------- 登机牌 + 撕票 ---------- */
+/* ---------- 登机牌：地图航线 + 黑卡升起 + 值机撕票 ---------- */
+const ticketView=new MapView($('#ticket-map'));
+let ticketDrawUntil=0;
+function drawTicketMap(){
+  if(state.screen!=='ticket')return;
+  const o=origin(), d=state.dest; if(!d)return;
+  ticketView.resize(); ticketView.rotation=0; ticketView.anchorY=0.34;
+  const fit=fitZoom(o,d,ticketView.w||innerWidth,ticketView.h||innerHeight);
+  ticketView.center=fit.center; ticketView.zoom=fit.zoom;
+  ticketView.onDraw=(ctx,view)=>{
+    drawRoute(ctx,view,o,d,1,'#ffffff');
+    drawAirportChip(ctx,view,o,false);
+    drawAirportChip(ctx,view,d,true);
+  };
+  ticketView.draw();
+  if(performance.now()<ticketDrawUntil||ticketView.dirty)
+    setTimeout(()=>requestAnimationFrame(drawTicketMap),120);
+}
 function renderTicket(){
   const o=origin(), d=state.dest;
-  $('#bp-from-code').textContent=o.code; $('#bp-from-name').textContent=o.name;
-  $('#bp-to-code').textContent=d.code; $('#bp-to-name').textContent=d.name;
+  $('#bp-from-code').textContent=o.code; $('#bp-from-city').textContent=o.city;
+  $('#bp-to-code').textContent=d.code; $('#bp-to-city').textContent=d.city;
   $('#bp-flight').textContent=state.flightNo;
   $('#bp-seat').textContent=state.seat;
-  $('#bp-duration').textContent=state.durationMin+' 分钟';
+  const bt=new Date(Date.now()+30*60000);
+  $('#bp-boarding').textContent=String(bt.getHours()).padStart(2,'0')+':'+String(bt.getMinutes()).padStart(2,'0');
+  const MON=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const now=new Date();
+  $('#bp-date').textContent=String(now.getDate()).padStart(2,'0')+MON[now.getMonth()];
+  $('#bp-duration').textContent=state.mode==='countup'?'正计时':state.durationMin+' 分钟';
   $('#bp-distance').textContent=Math.round(haversine(o,d)).toLocaleString()+' km';
-  $('#bp-scene').textContent=state.scene+'舱';
+  $('#bp-scene').textContent=state.scene;
   $('#bp-stub-text').textContent=`${o.code} → ${d.code} · ${state.seat}`;
-  const bp=$('#boarding-pass'); bp.classList.remove('torn');
+  const bp=$('#boarding-pass');
   bp.style.animation='none'; void bp.offsetWidth; bp.style.animation='';
+  $('#bp-stub').classList.remove('torn-away');
+  $('#focus-row').classList.add('hidden');
+  $('#btn-boarding').classList.add('hidden');
+  $('#btn-checkin').classList.remove('hidden');
+  ticketDrawUntil=performance.now()+6000;
+  requestAnimationFrame(drawTicketMap);
 }
-(function initTear(){
-  const track=$('#tear-track'), thumb=$('#tear-thumb'), fill=$('#tear-fill');
-  let dragging=false;
-  const setX=x=>{
-    const max=track.clientWidth-64;
-    const cx=clamp(x,4,max);
-    thumb.style.left=cx+'px'; fill.style.width=(cx+28)+'px';
-    return cx/max;
-  };
-  thumb.addEventListener('pointerdown',e=>{dragging=true;try{thumb.setPointerCapture(e.pointerId);}catch(err){}});
-  thumb.addEventListener('pointermove',e=>{
-    if(!dragging)return;
-    const r=track.getBoundingClientRect();
-    const p=setX(e.clientX-r.left-28);
-    if(p>0.92){dragging=false;completeTear();}
-  });
-  const end=()=>{if(!dragging)return;dragging=false;
-    thumb.style.transition='left .3s';fill.style.transition='width .3s';
-    setX(4);setTimeout(()=>{thumb.style.transition='';fill.style.transition='';},320);};
-  thumb.addEventListener('pointerup',end);
-  thumb.addEventListener('pointercancel',end);
-  function completeTear(){
-    vibrate([30,50,30]);
-    $('#boarding-pass').classList.add('torn');
-    setTimeout(()=>{setX(4);show('door');
-      $('#door').classList.remove('closing');
-      requestAnimationFrame(()=>requestAnimationFrame(()=>$('#door').classList.add('closing')));
-      $('#door-sub').textContent=`${origin().city} → ${state.dest.city} · ${state.durationMin} 分钟 · 手机放下`;
-    },720);
-  }
-})();
+$('#btn-checkin').addEventListener('click',()=>{
+  vibrate([30,50,30]);
+  $('#bp-stub').classList.add('torn-away'); // 条码段连续飘走
+  $('#btn-checkin').classList.add('hidden');
+  setTimeout(()=>{
+    $('#focus-row').classList.remove('hidden');
+    $('#btn-boarding').classList.remove('hidden');
+  },620);
+});
+$('#focus-row').addEventListener('click',()=>$('#focus-sheet').classList.remove('hidden'));
+$('#btn-boarding').addEventListener('click',()=>{
+  vibrate(16);
+  $('#door-sub').textContent=`${origin().city} → ${state.dest.city} · ${state.mode==='countup'?'正计时':state.durationMin+' 分钟'} · 手机放下`;
+  show('door');
+});
 
 /* ---------- 飞行 ---------- */
 const flightView=new MapView($('#flight-map'));
@@ -744,9 +860,13 @@ function startFlight(){
   flight.active=true; flight.paused=false;
   flight.elapsedBefore=0; flight.startAt=performance.now();
   flight.totalSec=state.durationMin*60;
+  flight.countup=state.mode==='countup';
+  flight.diveStart=performance.now();
   flight.viewMode='chase'; flight.follow=true; flight.zoom=10.5;
   flight.panOffset={x:0,y:0}; flight.lastMinute=-1; flight.dive=1;
-  $('#btn-pause').textContent='暂停';
+  syncPauseIcon();
+  $('#btn-land').classList.toggle('hidden',!flight.countup);
+  $('#remain-time-label').textContent=flight.countup?'已专注 min':'剩余时间 min';
   $('#flight-route-chip').textContent=`${origin().code} → ${state.dest.code}`;
   $('#flight3d-route').textContent=`${origin().code} → ${state.dest.code}`;
   $('#btn-refollow').classList.add('hidden');
@@ -763,7 +883,7 @@ function flightLoop(){
   if(nowMs-flightLastDraw<33&&!flightView.dirty){requestAnimationFrame(flightLoop);return;}
   flightLastDraw=nowMs;
   const el=flightElapsed(), total=flight.totalSec;
-  const prog=clamp(el/total,0,1);
+  const prog=flight.countup?clamp(el/total,0,0.995):clamp(el/total,0,1);
   const o=origin(), d=state.dest, dist=haversine(o,d);
   const pos=gcPoint(o,d,prog), gpos=wgs2gcj(pos.lat,pos.lng);
   const ahead=gcPoint(o,d,clamp(prog+0.01,0,1));
@@ -775,7 +895,7 @@ function flightLoop(){
   const remain=Math.max(0,total-el);
   if(Math.floor(el)!==flightLastUiSec){flightLastUiSec=Math.floor(el);
     $('#remain-km').textContent=Math.round(dist*(1-prog)).toLocaleString();
-    $('#remain-time').textContent=fmtTime(remain);
+    $('#remain-time').textContent=flight.countup?Math.floor(el/60):Math.ceil(remain/60);
     $('#remain-pct').textContent=Math.round(prog*100)+'%';
     $('#flight-clock').textContent=fmtTime(el);}
   // 飞行中滚动预取前方航段+目的地周边
@@ -797,9 +917,17 @@ function flightLoop(){
       const c=project(gpos.lat,gpos.lng,flight.zoom);
       flightView.center=unproject(c.x-flight.panOffset.x,c.y-flight.panOffset.y,flight.zoom);
     }
-    flight.dive=Math.max(0,flight.dive-0.012);
-    flightView.zoom=flight.zoom-flight.dive*2.2; // 起飞俯冲过渡
-    flightView.rotation=flight.viewMode==='chase'?-rad(brg):0; // 航向朝上
+    // 一镜到底俯冲：航线全景 -> 出发机场街道级 -> 跟随
+    const diveT=clamp((performance.now()-flight.diveStart)/1600,0,1);
+    const de=1-Math.pow(1-diveT,3);
+    if(diveT<1&&flight.follow){
+      const fit=fitZoom(o,d,flightView.w||innerWidth,flightView.h||innerHeight);
+      const mid=gcPoint(o,d,0.5), mg=wgs2gcj(mid.lat,mid.lng);
+      const startC=mg, endC={lat:gpos.lat,lng:gpos.lng};
+      flightView.center={lat:lerp(startC.lat,endC.lat,de),lng:lerp(startC.lng,endC.lng,de)};
+      flightView.zoom=lerp(Math.max(4,fit.zoom),flight.zoom,de);
+    }else flightView.zoom=flight.zoom;
+    flightView.rotation=flight.viewMode==='chase'?-rad(brg)*de:0; // 航向朝上
     flightView.onDraw=(ctx,view)=>{
       drawRoute(ctx,view,o,d,prog);
       drawAirportChip(ctx,view,o,false);
@@ -807,11 +935,11 @@ function flightLoop(){
       const s=view.toScreen(gpos.lat,gpos.lng);
       // 第三人称：机头永远朝上；北向上：按真实航向
       const ang=flight.viewMode==='chase'?0:rad(brg);
-      drawPlane(ctx,s.x,s.y,ang,44,'#173d2a');
+      drawPlane(ctx,s.x,s.y,ang,46,'#ffffff');
     };
     flightView.draw();
   }
-  if(prog>=1){finishFlight(true);return;}
+  if(!flight.countup&&prog>=1){finishFlight(true);return;}
   requestAnimationFrame(flightLoop);
 }
 function drawPseudo3D(prog){
@@ -878,16 +1006,25 @@ function fmtTime(sec){
   return h?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`
           :`${m}:${String(s).padStart(2,'0')}`;
 }
-$('#btn-pause').addEventListener('click',e=>{
+function syncPauseIcon(){
+  const p=$('#btn-pause');
+  p.querySelector('.ic-pause').classList.toggle('hidden',flight.paused);
+  p.querySelector('.ic-play').classList.toggle('hidden',!flight.paused);
+  p.setAttribute('aria-label',flight.paused?'继续':'暂停');
+}
+$('#btn-pause').addEventListener('click',()=>{
   if(flight.paused){
     flight.paused=false; flight.startAt=performance.now();
-    e.target.textContent='暂停'; vibrate(10);
+    vibrate(10); syncPauseIcon();
     requestAnimationFrame(flightLoop);
   }else{
     flight.elapsedBefore=flightElapsed(); flight.paused=true;
-    e.target.textContent='继续'; vibrate(10);
+    vibrate(10); syncPauseIcon();
   }
 });
+$('#btn-land').addEventListener('click',()=>{vibrate([30,50,30]);finishFlight(true);});
+$('#btn-grid').addEventListener('click',()=>toast(`${origin().city} → ${state.dest?state.dest.city:''} · ${state.seat} · ${state.scene}场景`));
+$('#btn-cabin').addEventListener('click',()=>toast(`座位 ${state.seat} · ${state.scene}场景 · 专注中`));
 $('#btn-divert').addEventListener('click',()=>$('#divert-sheet').classList.remove('hidden'));
 $('#divert-confirm').addEventListener('click',()=>{
   $('#divert-sheet').classList.add('hidden');
@@ -910,7 +1047,7 @@ function finishFlight(arrived){
     state.current=d.code; store.set('current',d.code); // 下次从目的地起飞
     $('#landing-stamp').textContent=d.code;
     $('#landing-title').textContent=`已到达${d.name}`;
-    $('#landing-sub').textContent=`专注 ${minutes} 分钟 · 下次从${d.city}出发`;
+    $('#landing-sub').textContent=`专注 ${minutes} 分钟${flight.countup?'（正计时）':''} · 下次从${d.city}出发`;
     $('#land-minutes').textContent=minutes;
     $('#land-km').textContent=Math.round(haversine(o,d)).toLocaleString();
     $('#land-seat').textContent=state.seat;
@@ -921,7 +1058,12 @@ function finishFlight(arrived){
     toast(`备降不算到达，你还在${o.name}`);
     show('home');
   }
-  state.dest=null; state.flightNo='AF'+String(1000+Math.floor(Math.random()*9000));
+  state.dest=null; state.flightNo=genFlightNo(); state.seatChosen=false;
+  $('#btn-seat-next').disabled=true;
+  $$('.seat.mine').forEach(el=>{el.classList.remove('mine');
+    const ic=el.querySelector('.seat-scene-ic'); if(ic)ic.remove();});
+  if(arrived){const hb=$('#home-airport-btn');
+    setTimeout(()=>{hb.classList.remove('pop');void hb.offsetWidth;hb.classList.add('pop');},350);}
 }
 $('#btn-landing-home').addEventListener('click',()=>show('home'));
 
@@ -1032,7 +1174,7 @@ $('#btn-noise').addEventListener('click',e=>{
 $('#noise-close').addEventListener('click',closePanels);
 document.addEventListener('pointerdown',e=>{
   if(state.screen!=='flight')return;
-  if(!e.target.closest('#layer-panel,#noise-panel,#btn-layers,#btn-noise'))closePanels();
+  if(!e.target.closest('#layer-panel,#noise-panel,#btn-layers,#btn-noise,#btn-grid,#btn-cabin'))closePanels();
 });
 
 /* ---------- 白噪音（WebAudio 合成，默认关） ---------- */
@@ -1122,7 +1264,7 @@ function renderArchive(){
 
 /* ---------- 启动 ---------- */
 window.addEventListener('resize',()=>{
-  pickerView.resize(); extendView.resize(); flightView.resize();
+  pickerView.resize(); extendView.resize(); flightView.resize(); ticketView.resize();
 });
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -8,7 +8,7 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
 const TILE_CACHE = `focus-flight-tiles-${VERSION}`;
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];

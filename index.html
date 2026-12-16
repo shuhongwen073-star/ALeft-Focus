@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#e9f4ec">
+<meta name="theme-color" content="#0a0c10">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>专注飞行 ALeft Focus</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
@@ -22,7 +22,7 @@
 </head>
 <body>
 
-<!-- ===== 开场动画 ===== -->
+<!-- ===== 开场动画（ALeft Focus，用户要求保留） ===== -->
 <section id="intro" class="screen active">
   <div class="intro-panel top"></div>
   <div class="intro-panel bottom"></div>
@@ -38,34 +38,51 @@
   </div>
 </section>
 
-<!-- ===== 首页 ===== -->
+<!-- ===== 首页（深色） ===== -->
 <section id="home" class="screen">
+  <div class="home-bg"></div>
   <header class="home-head">
-    <div>
+    <div class="home-head-left">
       <div class="home-hello" id="home-hello">晚上好</div>
       <button class="home-airport" id="home-airport-btn" type="button">
-        <span class="pulse-dot"></span>
-        <span id="home-airport-name">上海虹桥</span>
+        <span id="home-airport-name">上海虹桥国际机场</span>
         <span class="home-airport-code" id="home-airport-code">SHA</span>
         <span class="chev">›</span>
       </button>
     </div>
-    <button class="icon-btn glass" id="home-menu-btn" type="button" aria-label="菜单">☰</button>
+    <div class="home-head-right">
+      <span class="home-dot"></span>
+      <button class="icon-btn" id="home-menu-btn" type="button" aria-label="菜单">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
   </header>
 
-  <div class="home-stats glass-card">
-    <div><b id="stat-flights">0</b><span>航班</span></div>
-    <div><b id="stat-minutes">0</b><span>专注分钟</span></div>
-    <div><b id="stat-visited">0</b><span>到达机场</span></div>
+  <div class="home-spacer"></div>
+
+  <button class="white-btn" id="btn-ready" type="button">准备起飞</button>
+
+  <div class="home-stack">
+    <button class="stack-card c1" id="card-plan" type="button">
+      <span class="stack-title">飞行计划</span>
+      <small id="card-plan-sub">选航线 · 开始专注</small>
+    </button>
+    <button class="stack-card c2" id="card-rank" type="button">
+      <span class="stack-title">排行榜</span>
+      <small id="card-rank-sub">本周专注 0 分钟</small>
+    </button>
+    <button class="stack-card c3" id="card-archive" type="button">
+      <span class="stack-title">存档<i class="red-dot" id="archive-dot"></i></span>
+      <small id="card-archive-sub">飞行记录与到达图鉴</small>
+    </button>
   </div>
 
-  <div class="home-cards">
-    <button class="stack-card c1" id="card-plan" type="button"><span>飞行计划</span><small>选航线 · 开始专注</small></button>
-    <button class="stack-card c2" id="card-archive" type="button"><span>存档</span><small>飞行记录与图鉴</small></button>
-    <button class="stack-card c3" id="card-rank" type="button"><span>专注时长</span><small id="card-rank-sub">本周 0 分钟</small></button>
+  <div class="home-stats" aria-hidden="true">
+    <span><b id="stat-flights">0</b> 航班</span>
+    <span><b id="stat-minutes">0</b> 专注分钟</span>
+    <span><b id="stat-visited">0</b> 到达机场</span>
   </div>
-
-  <button class="big-btn glow-btn" id="btn-ready" type="button">准备起飞</button>
+  <div class="map-attrib home-attrib">© 高德地图</div>
   <div class="toast" id="home-toast">加载成功</div>
 
   <div class="sheet hidden" id="home-menu">
@@ -79,57 +96,66 @@
   </div>
 </section>
 
-<!-- ===== 模式页 ===== -->
+<!-- ===== 模式页：倒计时 / 正计时 / 联飞 ===== -->
 <section id="mode" class="screen">
-  <header class="page-head">
-    <button class="icon-btn glass" data-back="home" type="button">‹</button>
-    <div class="page-title">COUNT DOWN</div>
-    <span class="head-spacer"></span>
+  <header class="mode-head">
+    <button class="round-btn" data-back="home" type="button" aria-label="返回">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    </button>
+    <div class="mode-dots" id="mode-dots"><i class="on"></i><i></i><i></i></div>
   </header>
   <div class="mode-track" id="mode-track">
-    <div class="mode-page" data-mode="pomodoro">
-      <div class="mode-big">25<span>min</span></div>
-      <h2>番茄钟</h2>
-      <p>短航线 · 一节课的专注</p>
+    <div class="mode-page" data-mode="countdown">
+      <div class="mode-en">COUNT DOWN</div>
+      <h2>倒计时</h2>
+      <p>定好时长 · 飞到目的地刚好学完</p>
     </div>
-    <div class="mode-page" data-mode="long">
-      <div class="mode-big">∞</div>
-      <h2>长途专注</h2>
-      <p>自己拉时长 · 飞多远学多久</p>
+    <div class="mode-page" data-mode="countup">
+      <div class="mode-en">COUNT UP</div>
+      <h2>正计时</h2>
+      <p>从零开始 · 学多久飞多久</p>
+    </div>
+    <div class="mode-page" data-mode="group">
+      <div class="mode-en">GROUP FLIGHT<span class="beta-tag">BETA</span></div>
+      <h2>联飞模式</h2>
+      <p>和朋友同乘一趟航班 · 即将推出</p>
     </div>
   </div>
-  <div class="mode-dots"><i class="on"></i><i></i></div>
-  <button class="big-btn glow-btn" id="btn-mode-next" type="button">选择目的地</button>
+  <button class="white-btn" id="btn-mode-next" type="button">选择 倒计时</button>
 </section>
 
-<!-- ===== 选机场 ===== -->
+<!-- ===== 选机场（深色地图） ===== -->
 <section id="picker" class="screen map-screen">
   <canvas id="picker-map" class="map-canvas"></canvas>
   <div class="map-attrib">© 高德地图</div>
   <header class="picker-head">
-    <button class="icon-btn glass" data-back="mode" type="button">‹</button>
-    <div class="search-box glass">
-      <input id="airport-search" type="search" placeholder="搜索机场 / 城市 / 代码" autocomplete="off">
+    <button class="round-btn" data-back="mode" type="button" aria-label="返回">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    </button>
+    <div class="picker-head-right">
+      <button class="round-btn" id="btn-picker-warn" type="button" aria-label="说明">!</button>
+      <button class="round-btn" id="btn-picker-search" type="button" aria-label="搜索">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      </button>
     </div>
   </header>
+  <div class="search-box hidden" id="picker-search-box">
+    <input id="airport-search" type="search" placeholder="搜索机场 / 城市 / 代码" autocomplete="off">
+  </div>
   <div id="search-results" class="search-results hidden"></div>
   <div id="picker-markers"></div>
 
   <div class="picker-bottom">
-    <div id="route-card" class="route-card glass-card hidden">
-      <div class="route-card-main">
-        <div class="route-codes"><b id="rc-from">SHA</b><span class="route-arrow">✈</span><b id="rc-to">SZX</b></div>
-        <div class="route-meta" id="rc-meta">—</div>
-      </div>
-      <button class="glow-btn small" id="btn-start-flight" type="button">开始起飞</button>
-    </div>
-    <div class="ruler-wrap glass-card">
-      <div class="ruler-readout"><b id="ruler-min">90</b><span>分钟</span><small id="ruler-range"></small></div>
+    <div class="ruler-wrap">
+      <div class="ruler-label" id="ruler-label">1h30m</div>
       <div class="ruler" id="ruler">
         <div class="ruler-strip" id="ruler-strip"></div>
         <div class="ruler-pointer"></div>
       </div>
+      <div class="ruler-scale" id="ruler-scale"></div>
     </div>
+    <div class="dest-cards" id="dest-cards"></div>
+    <button class="white-btn" id="btn-start-flight" type="button" disabled>请选择机场</button>
   </div>
 </section>
 
@@ -137,7 +163,7 @@
 <section id="extend" class="screen map-screen">
   <canvas id="extend-map" class="map-canvas"></canvas>
   <div class="map-attrib">© 高德地图</div>
-  <div class="extend-card glass-card">
+  <div class="extend-card">
     <div class="route-codes"><b id="ex-from">SHA</b><span class="route-arrow">✈</span><b id="ex-to">SZX</b></div>
     <div class="route-meta" id="ex-meta">—</div>
     <div class="progress-line"><i id="ex-progress"></i></div>
@@ -148,74 +174,107 @@
 <!-- ===== 选座 ===== -->
 <section id="seat" class="screen">
   <header class="page-head">
-    <button class="icon-btn glass" data-back="picker" type="button">‹</button>
+    <button class="round-btn" data-back="picker" type="button" aria-label="返回">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    </button>
     <div class="page-title">选择座位</div>
     <span class="head-spacer"></span>
   </header>
   <div class="preload-bar"><i id="seat-preload"></i></div>
-  <div class="scene-row" id="scene-row">
-    <button type="button" data-scene="学习" class="scene-chip on">📚 学习</button>
-    <button type="button" data-scene="工作" class="scene-chip">💼 工作</button>
-    <button type="button" data-scene="阅读" class="scene-chip">📖 阅读</button>
-    <button type="button" data-scene="创作" class="scene-chip">🎨 创作</button>
-  </div>
-  <div class="plane-body-wrap">
-    <div class="plane-nose"></div>
+  <div class="seat-cols-head"><span>A</span><span>C</span><span class="seat-cols-mid"></span><span>D</span><span>F</span></div>
+  <div class="plane-body-wrap" id="plane-body-wrap">
+    <div class="plane-nose">
+      <svg viewBox="0 0 120 60" class="cockpit-svg" aria-hidden="true"><path d="M18 52 Q24 14 60 10 Q96 14 102 52 L88 52 Q82 26 60 24 Q38 26 32 52 Z" fill="#2b313c"/><path d="M40 50 Q45 30 60 29 Q75 30 80 50 Z" fill="#454f5e"/></svg>
+    </div>
     <div class="plane-body" id="plane-body"></div>
     <div class="plane-tail"></div>
   </div>
-  <div class="seat-legend"><span><i class="lg free"></i>可选</span><span><i class="lg taken"></i>已占</span><span><i class="lg mine"></i>我的座位</span></div>
-  <button class="big-btn glow-btn" id="btn-seat-next" type="button">确认座位 · 出票</button>
+  <button class="white-btn" id="btn-seat-next" type="button" disabled>确认选座</button>
+
+  <div class="sheet hidden" id="scene-sheet">
+    <div class="sheet-card scene-card">
+      <h3 id="scene-title">座位 6F</h3>
+      <p class="sheet-note">想设定哪个专注场景？</p>
+      <div class="scene-row">
+        <button type="button" class="scene-pill study" data-scene="学习">学习</button>
+        <button type="button" class="scene-pill work" data-scene="工作">工作</button>
+        <button type="button" class="scene-pill add" id="scene-add" aria-label="自定义场景">+</button>
+      </div>
+      <div class="scene-custom hidden" id="scene-custom">
+        <input id="scene-custom-input" type="text" maxlength="6" placeholder="自定义场景，如 背单词">
+        <button type="button" class="scene-pill study" id="scene-custom-ok">确定</button>
+      </div>
+      <button class="sheet-item cancel" data-close-sheet type="button">取消</button>
+    </div>
+  </div>
 </section>
 
 <!-- ===== 登机牌 ===== -->
-<section id="ticket" class="screen">
-  <header class="page-head light">
-    <button class="icon-btn glass dark" data-back="seat" type="button">‹</button>
-    <div class="page-title">登机牌</div>
+<section id="ticket" class="screen map-screen">
+  <canvas id="ticket-map" class="map-canvas"></canvas>
+  <div class="map-attrib">© 高德地图</div>
+  <header class="page-head ticket-head">
+    <button class="round-btn" data-back="seat" type="button" aria-label="返回">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    </button>
     <span class="head-spacer"></span>
   </header>
-  <div class="preload-bar"><i id="ticket-preload"></i></div>
+  <div class="preload-bar ticket-preload"><i id="ticket-preload"></i></div>
+  <div class="ticket-spacer"></div>
   <div class="boarding-pass" id="boarding-pass">
-    <div class="bp-top">
-      <div class="bp-brand">ALeft Focus</div>
-      <div class="bp-class" id="bp-scene">学习舱</div>
-    </div>
+    <div class="bp-dots"></div>
     <div class="bp-route">
-      <div><b id="bp-from-code">SHA</b><span id="bp-from-name">上海虹桥</span></div>
+      <div><span class="bp-city" id="bp-from-city">上海</span><b id="bp-from-code">SHA</b></div>
       <div class="bp-plane">✈</div>
-      <div class="right"><b id="bp-to-code">SZX</b><span id="bp-to-name">深圳宝安</span></div>
+      <div class="right"><span class="bp-city" id="bp-to-city">深圳</span><b id="bp-to-code">SZX</b></div>
     </div>
     <div class="bp-grid">
-      <div><label>航班</label><b id="bp-flight">AF0001</b></div>
-      <div><label>座位</label><b id="bp-seat">12A</b></div>
-      <div><label>时长</label><b id="bp-duration">90 分钟</b></div>
-      <div><label>距离</label><b id="bp-distance">—</b></div>
+      <div><label>航班 FLIGHT</label><b id="bp-flight">ZH3737</b></div>
+      <div><label>登机时间 BOARDING</label><b id="bp-boarding">21:30</b></div>
+      <div><label>日期 DATE</label><b id="bp-date">16DEC</b></div>
+      <div><label>乘客 PASSENGER</label><b id="bp-passenger">ALeft</b></div>
+      <div><label>座位 SEAT</label><b id="bp-seat">6F</b></div>
+      <div><label>场景 SCENE</label><b id="bp-scene">学习</b></div>
+      <div><label>时长 DURATION</label><b id="bp-duration">90 分钟</b></div>
+      <div><label>距离 DISTANCE</label><b id="bp-distance">—</b></div>
     </div>
     <div class="bp-tear-line"><i></i></div>
-    <div class="bp-stub">
+    <div class="bp-stub" id="bp-stub">
       <div class="bp-barcode"></div>
-      <div class="bp-stub-text" id="bp-stub-text">SHA → SZX · 12A</div>
+      <div class="bp-stub-text" id="bp-stub-text">SHA → SZX · 6F</div>
     </div>
   </div>
-  <div class="tear-track" id="tear-track">
-    <div class="tear-fill" id="tear-fill"></div>
-    <div class="tear-thumb glow-btn" id="tear-thumb">✈</div>
-    <span class="tear-label">滑动撕票 · 值机</span>
+  <button class="focus-row hidden" id="focus-row" type="button">
+    <span class="focus-row-left">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      专注模式 <small>9个应用</small>
+    </span>
+    <span class="chev">›</span>
+  </button>
+  <button class="white-btn" id="btn-checkin" type="button">值机</button>
+  <button class="white-btn hidden" id="btn-boarding" type="button">准备登机</button>
+
+  <div class="sheet hidden" id="focus-sheet">
+    <div class="sheet-card">
+      <h3>专注模式与应用白名单</h3>
+      <p class="sheet-note">网页版拿不到锁机权限，不能真的把手机锁住、只放行白名单应用——这一步需要系统帮忙：打开手机的「数字健康 / 专注模式」（OPPO 在设置里搜“专注模式”），把学习要用的应用加进白名单，其余应用会被系统拦下。再回到这里起飞，就是完整的专注飞行。</p>
+      <button class="sheet-item cancel" data-close-sheet type="button">知道了</button>
+    </div>
   </div>
 </section>
 
 <!-- ===== 舱门关闭 ===== -->
 <section id="door" class="screen">
+  <div class="door-bg"></div>
   <div class="door-visual">
-    <div class="door-frame"><div class="door-panel left"></div><div class="door-panel right"></div><div class="door-window"></div></div>
+    <svg viewBox="0 0 24 24" class="door-plane" aria-hidden="true"><path d="M2.5 19.5h19M21.5 15.2 13 6.7V3.6a1.8 1.8 0 0 0-3.6 0v3.1L3 12.2v2.3l6.4-1.9v4l-2.3 1.6v1.6l4.1-1 4.1 1v-1.6L13 16.6v-4l6.4 1.9v-2.3l2.1 2.3Z" fill="#fff" transform="rotate(18 12 12)"/></svg>
   </div>
-  <h2>舱门已关闭</h2>
+  <h2>舱门关闭，飞行即将开始</h2>
   <p id="door-sub">手机放下，专注开始</p>
-  <button class="big-btn glow-btn" id="btn-depart" type="button">出发</button>
+  <button class="white-btn" id="btn-depart" type="button">出发！</button>
 </section>
 
-<!-- ===== 飞行页 ===== -->
+<!-- ===== 飞行页（深色地图） ===== -->
 <section id="flight" class="screen map-screen">
   <canvas id="flight-map" class="map-canvas"></canvas>
   <div id="flight-3d" class="hidden">
@@ -227,28 +286,49 @@
   <div class="map-attrib">© 高德地图</div>
 
   <div class="flight-top">
-    <div class="flight-chip glass" id="flight-route-chip">SHA → SZX</div>
-    <div class="flight-chip glass" id="flight-clock">00:00</div>
+    <div class="flight-chip" id="flight-route-chip">SHA → SZX</div>
+    <div class="flight-chip" id="flight-clock">00:00</div>
   </div>
 
-  <div class="flight-side">
-    <button class="side-btn glass" id="btn-layers" type="button" aria-label="图层">▦</button>
-    <button class="side-btn glass" id="btn-view" type="button" aria-label="视角">◎</button>
-    <button class="side-btn glass" id="btn-noise" type="button" aria-label="白噪音">♪</button>
-    <button class="side-btn glass hidden" id="btn-refollow" type="button" aria-label="回到跟随">➤</button>
-    <div class="zoom-btns glass">
-      <button id="btn-zoom-in" type="button">+</button>
-      <button id="btn-zoom-out" type="button">−</button>
+  <div class="flight-side left">
+    <button class="side-btn" id="btn-pause" type="button" aria-label="暂停">
+      <svg class="ic-pause" viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+      <svg class="ic-play hidden" viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M8 5.5v13l11-6.5Z"/></svg>
+    </button>
+    <button class="side-btn" id="btn-grid" type="button" aria-label="菜单">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+    </button>
+    <button class="side-btn" id="btn-noise" type="button" aria-label="白噪音">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></svg>
+    </button>
+  </div>
+
+  <div class="flight-side right">
+    <button class="side-btn" id="btn-layers" type="button" aria-label="图层">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+    </button>
+    <button class="side-btn" id="btn-view" type="button" aria-label="视角切换">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 3v5h-5M4 21v-5h5"/></svg>
+    </button>
+    <button class="side-btn hidden" id="btn-refollow" type="button" aria-label="回到跟随">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M21 3 10.8 13.2M21 3l-6.8 18-3.4-7.8L3 9.8 21 3Z"/></svg>
+    </button>
+    <button class="side-btn" id="btn-cabin" type="button" aria-label="座位">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v9a3 3 0 0 0 3 3h7M7 13h9a3 3 0 0 1 3 3v4M5 20h14"/></svg>
+    </button>
+    <div class="zoom-btns">
+      <button id="btn-zoom-in" type="button" aria-label="放大">+</button>
+      <button id="btn-zoom-out" type="button" aria-label="缩小">−</button>
     </div>
   </div>
 
-  <div class="layer-panel glass-card hidden" id="layer-panel">
+  <div class="layer-panel hidden" id="layer-panel">
     <div class="layer-head"><b>地图样式</b><button id="layer-close" type="button" aria-label="关闭">✕</button></div>
     <div class="layer-grid" id="layer-grid"></div>
     <label class="terrain-row"><span>地形</span><input type="checkbox" id="terrain-toggle"><i class="switch"></i></label>
   </div>
 
-  <div class="noise-panel glass-card hidden" id="noise-panel">
+  <div class="noise-panel hidden" id="noise-panel">
     <div class="layer-head"><b>白噪音</b><button id="noise-close" type="button" aria-label="关闭">✕</button></div>
     <div class="noise-row" data-noise="cabin"><span>客舱</span><button type="button" class="noise-toggle">开</button></div>
     <div class="noise-row" data-noise="rain"><span>雨声</span><button type="button" class="noise-toggle">开</button></div>
@@ -257,17 +337,19 @@
   </div>
 
   <div class="flight-bottom">
-    <div class="remain-card glass-card">
-      <div><b id="remain-km">0</b><span>剩余公里</span></div>
-      <div class="remain-sep"></div>
-      <div><b id="remain-time">0:00</b><span>剩余时间</span></div>
-      <div class="remain-sep"></div>
-      <div><b id="remain-pct">0%</b><span>航程</span></div>
+    <div class="remain-row">
+      <div class="remain-card">
+        <b id="remain-km">0</b><span>剩余里程 km</span>
+      </div>
+      <div class="remain-card">
+        <b id="remain-time">0</b><span id="remain-time-label">剩余时间 min</span>
+      </div>
     </div>
     <div class="flight-actions">
-      <button class="glow-btn" id="btn-pause" type="button">暂停</button>
+      <button class="white-btn slim hidden" id="btn-land" type="button">落地结算</button>
       <button class="ghost-btn" id="btn-divert" type="button">备降</button>
     </div>
+    <span id="remain-pct" class="hidden">0%</span>
   </div>
 
   <div class="sheet hidden" id="divert-sheet">
@@ -280,25 +362,27 @@
   </div>
 </section>
 
-<!-- ===== 落地 ===== -->
+<!-- ===== 落地（深色） ===== -->
 <section id="landing" class="screen">
   <div class="stamp-wrap">
     <div class="stamp" id="landing-stamp">SZX</div>
   </div>
   <h2 id="landing-title">已到达深圳宝安</h2>
   <p id="landing-sub">专注 90 分钟 · 下次从深圳出发</p>
-  <div class="landing-stats glass-card">
+  <div class="landing-stats">
     <div><b id="land-minutes">0</b><span>专注分钟</span></div>
     <div><b id="land-km">0</b><span>飞行公里</span></div>
-    <div><b id="land-seat">12A</b><span>座位</span></div>
+    <div><b id="land-seat">6F</b><span>座位</span></div>
   </div>
-  <button class="big-btn glow-btn" id="btn-landing-home" type="button">回到首页</button>
+  <button class="white-btn" id="btn-landing-home" type="button">回到首页</button>
 </section>
 
-<!-- ===== 存档 ===== -->
+<!-- ===== 存档（深色） ===== -->
 <section id="archive" class="screen">
   <header class="page-head">
-    <button class="icon-btn glass" data-back="home" type="button">‹</button>
+    <button class="round-btn" data-back="home" type="button" aria-label="返回">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
+    </button>
     <div class="page-title">存档与图鉴</div>
     <span class="head-spacer"></span>
   </header>
@@ -312,7 +396,7 @@
 <div class="sheet hidden" id="switch-sheet">
   <div class="sheet-card tall">
     <h3>切换出发机场</h3>
-    <div class="search-box glass"><input id="switch-search" type="search" placeholder="搜索机场 / 城市 / 代码" autocomplete="off"></div>
+    <div class="search-box"><input id="switch-search" type="search" placeholder="搜索机场 / 城市 / 代码" autocomplete="off"></div>
     <div class="switch-list" id="switch-list"></div>
     <button class="sheet-item cancel" data-close-sheet type="button">取消</button>
   </div>
