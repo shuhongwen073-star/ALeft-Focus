@@ -793,7 +793,7 @@ function startCorridorPrefetch(o,d){
   const key=o.code+'>'+d.code;
   const paint=p=>{corridorPct=p;
     ['#ex-progress','#seat-preload','#ticket-preload'].forEach(sel=>{
-      const el=$(sel); if(el)el.style.width=(p*100)+'%';});
+      const el=$(sel); if(el){el.style.width=(p*100)+'%';const bar=el.closest('.preload-bar,.progress-line'); if(bar)bar.style.opacity=p>=1?'0':'1';}});
     const hint=$('#ex-hint');
     if(hint)hint.textContent=p>=1?'航线地图已就绪':`航线地图准备中 ${Math.round(p*100)}%`;};
   if(key===corridorKey){paint(corridorPct);return;} // 同航线不重复下载、不重置进度
@@ -1043,14 +1043,21 @@ function startFlight(){
   $('#btn-refollow').classList.add('hidden');
   closePanels();
   show('flight');
+  clearInterval(flightWatchdog);
+  flightWatchdog=setInterval(checkFlightExpiry,500); // 倒计时归零独立结算，锁屏/切后台回来也触发
   flightView.resize();
   vibrate([20,60,20]);
   requestAnimationFrame(flightLoop);
 }
-let flightLastDraw=0, flightLastUiSec=-1, flightLastPrefetch=0;
+let flightLastDraw=0, flightLastUiSec=-1, flightLastPrefetch=0, flightWatchdog=null;
+function checkFlightExpiry(){
+  if(flight.active&&!flight.countup&&flight.totalSec>0&&flightElapsed()>=flight.totalSec)finishFlight(true);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkFlightExpiry();});
 function flightLoop(){
   if(state.screen!=='flight'||!flight.active)return;
   const nowMs=performance.now();
+  checkFlightExpiry(); if(!flight.active)return;
   if(nowMs-flightLastDraw<33&&!flightView.dirty){requestAnimationFrame(flightLoop);return;}
   flightLastDraw=nowMs;
   const el=flightElapsed(), total=flight.totalSec;
@@ -1200,6 +1207,7 @@ $('#btn-pause').addEventListener('click',()=>{
   }else{
     flight.elapsedBefore=flightElapsed(); flight.paused=true;
     vibrate(10); syncPauseIcon();
+    toast('已暂停 · 想结束点下方「备降结束」');
   }
 });
 $('#btn-land').addEventListener('click',()=>{vibrate([30,50,30]);finishFlight(true);});
@@ -1211,6 +1219,8 @@ $('#divert-confirm').addEventListener('click',()=>{
   finishFlight(false);
 });
 function finishFlight(arrived){
+  if(!flight.active||!state.dest)return; // 防重复结算
+  clearInterval(flightWatchdog); flightWatchdog=null;
   const o=origin(), d=state.dest;
   const minutes=Math.round(flightElapsed()/60);
   const doneFrac=clamp(flightElapsed()/flight.totalSec,0,1);

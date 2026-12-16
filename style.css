@@ -205,7 +205,7 @@ input{font:inherit;color:inherit}
 .progress-line{height:5px;border-radius:99px;background:rgba(255,255,255,.14);margin-top:14px;overflow:hidden}
 .progress-line i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f7c948,#ffe9a3);border-radius:99px;transition:width .3s}
 .extend-hint{font-size:13px;color:#98a3af;margin-top:8px}
-.preload-bar{height:4px;background:rgba(255,255,255,.12);margin:4px 20px 0;border-radius:99px;overflow:hidden;position:relative;z-index:10}
+.preload-bar{height:3px;width:min(180px,52%);background:rgba(255,255,255,.14);margin:6px auto 0;border-radius:99px;overflow:hidden;position:relative;z-index:10;transition:opacity .45s}
 .preload-bar i{display:block;height:100%;width:0;background:#f7c948;transition:width .3s}
 .ticket-preload{margin-top:0}
 
@@ -248,9 +248,9 @@ input{font:inherit;color:inherit}
 /* ===== 登机牌（黑卡升起） ===== */
 .ticket-head{position:relative;z-index:10}
 .ticket-spacer{flex:1}
-.boarding-pass{position:relative;margin:10px 18px 10px;color:#fff;
+.boarding-pass{position:relative;margin:10px 14px 10px;color:#fff;
   background:linear-gradient(165deg,#1d222c 0%,#12161e 46%,#0a0d12 100%);
-  border:1px solid rgba(247,201,72,.22);border-radius:28px;padding:20px 22px 16px;overflow:hidden;
+  border:1px solid rgba(247,201,72,.22);border-radius:28px;padding:18px 18px 16px;overflow:hidden;
   box-shadow:0 28px 56px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09);
   animation:bp-rise .6s cubic-bezier(.22,1,.36,1);transform-origin:50% 100%;z-index:9}
 @keyframes bp-rise{from{transform:translateY(110px) scale(.96);opacity:0}to{transform:none;opacity:1}}
@@ -259,27 +259,29 @@ input{font:inherit;color:inherit}
   -webkit-mask-image:radial-gradient(90% 70% at 50% 18%,#000,transparent 75%);mask-image:radial-gradient(90% 70% at 50% 18%,#000,transparent 75%)}
 .bp-sheen{position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.07) 46%,transparent 60%)}
-.bp-head{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;
+.bp-head{position:relative;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap;
   padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.09)}
-.bp-brand{display:flex;align-items:center;gap:7px;font-weight:800;letter-spacing:.06em;font-size:15px}
-.bp-brand small{color:#8b96a3;font-weight:500;letter-spacing:.24em;font-size:11px}
+.bp-brand{display:flex;align-items:center;gap:6px;font-weight:800;letter-spacing:.03em;font-size:14px;white-space:nowrap;flex:none}
+.bp-brand small{color:#8b96a3;font-weight:500;letter-spacing:.1em;font-size:10.5px;white-space:nowrap}
 .bp-brand-a{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;
   background:#f7c948;color:#231a00;font-style:normal;font-weight:900;font-size:15px}
-.bp-class{font-size:10px;letter-spacing:.2em;color:#c8a24a;font-weight:700;text-align:right}
+.bp-class{font-size:9.5px;letter-spacing:.1em;color:#c8a24a;font-weight:700;text-align:right;white-space:nowrap}
 .bp-route{position:relative;display:flex;align-items:center;justify-content:space-between;margin:16px 0 4px}
 .bp-city{display:block;color:#98a3af;font-size:14px;margin-bottom:2px}
-.bp-route b{display:block;font-size:48px;letter-spacing:.03em;line-height:1.05;font-weight:900}
+.bp-route b{display:block;font-size:clamp(38px,11.5vw,48px);letter-spacing:.03em;line-height:1.05;font-weight:900}
 .bp-route .right{text-align:right}
 .bp-arc{position:relative;flex:1;margin:0 10px;height:46px}
 .bp-arc svg{width:100%;height:100%;overflow:visible}
 .bp-plane{position:absolute;left:50%;top:-4px;transform:translateX(-50%) rotate(45deg);font-size:21px;color:#fff;
   text-shadow:0 2px 8px rgba(0,0,0,.55)}
-.bp-grid{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:15px 10px;margin-top:18px}
-.bp-grid label{display:block;font-size:9.5px;color:#7d8794;letter-spacing:.13em;margin-bottom:4px;white-space:nowrap}
-.bp-grid b{font-size:16px;font-variant-numeric:tabular-nums}
+.bp-grid{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;margin-top:16px}
+.bp-grid label{display:block;font-size:11px;color:#7d8794;letter-spacing:.06em;margin-bottom:3px;line-height:1.35;white-space:nowrap}
+.bp-grid label small{display:block;font-size:7.5px;letter-spacing:.08em;color:#5f6a76}
+.bp-grid b{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#bp-duration,#bp-distance{font-size:13.5px}
 .bp-grid b.pop{animation:airport-pop .55s cubic-bezier(.2,1.6,.35,1)}
 #bp-seat{color:#f7c948;font-size:19px}
-.bp-tear-line{display:flex;align-items:center;margin:20px -22px 12px;position:relative}
+.bp-tear-line{display:flex;align-items:center;margin:18px -18px 12px;position:relative}
 .bp-tear-line::before,.bp-tear-line::after{content:"";width:22px;height:22px;border-radius:50%;background:#0b0e13;flex:none;z-index:1}
 .bp-tear-line::before{margin-left:-11px}.bp-tear-line::after{margin-right:-11px}
 .bp-tear-line i{flex:1;border-top:2px dashed rgba(247,201,72,.45)}
@@ -411,7 +413,7 @@ input{font:inherit;color:inherit}
 .record-badge.diverted{background:rgba(255,122,69,.16);color:#ffa07a}
 
 /* ===== 弹层（深色） ===== */
-.sheet{position:fixed;inset:0;background:rgba(3,5,8,.62);z-index:40;display:flex;align-items:flex-end;animation:fade-in .25s}
+.sheet{position:fixed;inset:0;background:rgba(3,5,8,.62);z-index:60;display:flex;align-items:flex-end;animation:fade-in .25s}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 .sheet-card{width:100%;background:#161a21;border-top:1px solid rgba(255,255,255,.1);border-radius:28px 28px 0 0;
   padding:22px 20px calc(18px + env(safe-area-inset-bottom));animation:sheet-up .38s cubic-bezier(.22,1,.36,1)}
@@ -429,3 +431,4 @@ input{font:inherit;color:inherit}
 .switch-list button{display:flex;width:100%;justify-content:space-between;padding:13px 8px;border-bottom:1px solid rgba(255,255,255,.07);text-align:left;color:#f4f6f8}
 .switch-list .sr-code{font-weight:800;color:#f7c948}
 .switch-list small{color:#8b96a3}
+@media (max-width:360px){.bp-brand small{display:none}.bp-class{font-size:8.5px}.bp-grid b{font-size:13.5px}#bp-duration,#bp-distance{font-size:12.5px}}
