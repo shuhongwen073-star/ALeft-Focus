@@ -492,3 +492,33 @@ input{font:inherit;color:inherit}
 .flight-bottom .remain-card{animation:rise-in .5s cubic-bezier(.22,1,.36,1) both}
 .flight-bottom .remain-card:last-child{animation-delay:.08s}
 @media (prefers-reduced-motion:reduce){.screen.enter,.dest-card,.airport-tag.tag-in{animation-duration:.01s}}
+
+/* ===== v9：勋章墙 + 解锁庆祝 ===== */
+.badge-summary{margin:0 22px 12px;color:#98a3af;font-size:13px;line-height:1.6}
+.badge-wall{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:0 20px}
+.badge-cell{background:rgba(22,26,33,.92);border:1px solid rgba(255,255,255,.08);border-radius:20px;
+  padding:14px 8px 12px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px}
+.badge-cell.unlocked{border-color:rgba(247,201,72,.45);background:linear-gradient(165deg,rgba(247,201,72,.14),rgba(22,26,33,.94) 58%);
+  box-shadow:0 10px 26px rgba(247,201,72,.12)}
+.badge-cell.locked{opacity:.78}
+.badge-svg{width:72px;height:72px;filter:drop-shadow(0 8px 16px rgba(0,0,0,.45))}
+.badge-cell b{font-size:14px;margin-top:2px}
+.badge-cell small{color:#8b96a3;font-size:11px;line-height:1.45;min-height:30px}
+.badge-date{color:#f7c948;font-size:11px;font-weight:800}
+.badge-prog{display:block;width:82%;height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:3px}
+.badge-prog i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f7c948,#ff9d45)}
+.badge-cur{color:#aeb8c2;font-size:11px;font-weight:700}
+.badge-cele{position:fixed;inset:0;z-index:90;background:rgba(3,5,8,.72);display:flex;align-items:center;justify-content:center;
+  backdrop-filter:blur(8px)}
+.badge-cele.hidden{display:none}
+.badge-cele-card{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:30px 38px;
+  background:linear-gradient(170deg,rgba(247,201,72,.2),rgba(20,24,31,.96) 55%);border:1px solid rgba(247,201,72,.5);
+  border-radius:30px;box-shadow:0 30px 80px rgba(0,0,0,.65)}
+.badge-cele.pop .badge-cele-card{animation:badge-pop .65s cubic-bezier(.2,1.6,.36,1)}
+@keyframes badge-pop{0%{transform:scale(.55) translateY(50px);opacity:0}60%{transform:scale(1.06)}100%{transform:scale(1);opacity:1}}
+.badge-cele .badge-svg{width:132px;height:132px;animation:badge-shine 1.6s ease-in-out infinite alternate}
+@keyframes badge-shine{from{filter:drop-shadow(0 10px 22px rgba(247,201,72,.25))}to{filter:drop-shadow(0 10px 36px rgba(247,201,72,.65))}}
+.badge-cele-kicker{color:#f7c948;font-weight:900;letter-spacing:.14em;font-size:13px}
+#badge-cele-name{font-size:24px}
+#badge-cele-desc{color:#aeb8c2}
+.badge-cele-tip{color:#7d8894;font-size:12px;margin-top:8px}

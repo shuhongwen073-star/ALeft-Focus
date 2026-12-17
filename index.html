@@ -92,7 +92,7 @@
     <span><b id="stat-minutes">0</b> 专注分钟</span>
     <span><b id="stat-visited">0</b> 到达机场</span>
   </div>
-  <div class="map-attrib home-attrib">© 高德地图</div>
+  <div class="map-attrib home-attrib">© 高德地图 · Esri · CARTO</div>
   <div class="toast" id="home-toast">加载成功</div>
 
   <div class="sheet hidden" id="home-menu">
@@ -137,7 +137,7 @@
 <!-- ===== 选机场（深色地图） ===== -->
 <section id="picker" class="screen map-screen">
   <canvas id="picker-map" class="map-canvas"></canvas>
-  <div class="map-attrib">© 高德地图</div>
+  <div class="map-attrib">© 高德地图 · Esri · CARTO</div>
   <header class="picker-head">
     <button class="round-btn" data-back="mode" type="button" aria-label="返回">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
@@ -150,7 +150,7 @@
     </div>
   </header>
   <div class="search-box hidden" id="picker-search-box">
-    <input id="airport-search" type="search" placeholder="搜索机场 / 城市 / 代码" autocomplete="off">
+    <input id="airport-search" type="search" placeholder="搜索全球293个机场 / 城市 / 代码" autocomplete="off">
   </div>
   <div id="search-results" class="search-results hidden"></div>
   <div id="picker-markers"></div>
@@ -182,7 +182,7 @@
 <!-- ===== 延展动画 ===== -->
 <section id="extend" class="screen map-screen">
   <canvas id="extend-map" class="map-canvas"></canvas>
-  <div class="map-attrib">© 高德地图</div>
+  <div class="map-attrib">© 高德地图 · Esri · CARTO</div>
   <div class="extend-card">
     <div class="route-codes"><b id="ex-from">SHA</b><span class="route-arrow">✈</span><b id="ex-to">SZX</b></div>
     <div class="route-meta" id="ex-meta">—</div>
@@ -232,7 +232,7 @@
 <!-- ===== 登机牌 ===== -->
 <section id="ticket" class="screen map-screen">
   <canvas id="ticket-map" class="map-canvas"></canvas>
-  <div class="map-attrib">© 高德地图</div>
+  <div class="map-attrib">© 高德地图 · Esri · CARTO</div>
   <header class="page-head ticket-head">
     <button class="round-btn" data-back="seat" type="button" aria-label="返回">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
@@ -316,7 +316,7 @@
     <canvas class="plane3d-canvas" id="plane3d-canvas"></canvas>
     <div class="flight3d-route" id="flight3d-route">SHA → SZX</div>
   </div>
-  <div class="map-attrib">© 高德地图</div>
+  <div class="map-attrib">© 高德地图 · Esri · CARTO</div>
 
   <div class="flight-top">
     <div class="flight-chip" id="flight-route-chip">SHA → SZX</div>
@@ -427,6 +427,9 @@
     <div class="page-title">存档与图鉴</div>
     <span class="head-spacer"></span>
   </header>
+  <h3 class="section-title">成就勋章</h3>
+  <p class="badge-summary" id="badge-summary"></p>
+  <div class="badge-wall" id="badge-wall"></div>
   <h3 class="section-title">到达图鉴</h3>
   <div class="stamp-grid" id="stamp-grid"></div>
   <h3 class="section-title">飞行记录</h3>
@@ -437,13 +440,24 @@
 <div class="sheet hidden" id="switch-sheet">
   <div class="sheet-card tall">
     <h3>切换出发机场</h3>
-    <div class="search-box"><input id="switch-search" type="search" placeholder="搜索机场 / 城市 / 代码" autocomplete="off"></div>
+    <div class="search-box"><input id="switch-search" type="search" placeholder="搜索全球293个机场 / 城市 / 代码" autocomplete="off"></div>
     <div class="switch-list" id="switch-list"></div>
     <button class="sheet-item cancel" data-close-sheet type="button">取消</button>
   </div>
 </div>
 
 <div class="toast global" id="global-toast"></div>
+
+<!-- ===== 勋章解锁庆祝 ===== -->
+<div class="badge-cele hidden" id="badge-cele">
+  <div class="badge-cele-card">
+    <div class="badge-cele-kicker">🏅 新勋章解锁</div>
+    <div id="badge-cele-icon"></div>
+    <b id="badge-cele-name"></b>
+    <small id="badge-cele-desc"></small>
+    <span class="badge-cele-tip">点任意处收下</span>
+  </div>
+</div>
 
 <script src="airports.js"></script>
 <script src="app.js"></script>
