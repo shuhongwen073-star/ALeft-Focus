@@ -522,3 +522,21 @@ input{font:inherit;color:inherit}
 #badge-cele-name{font-size:24px}
 #badge-cele-desc{color:#aeb8c2}
 .badge-cele-tip{color:#7d8894;font-size:12px;margin-top:8px}
+
+/* ===== v12：确认选座转场（机身淡出露地图+相机拉远）/ 值机虚化 ===== */
+#seat-map{opacity:0;transition:opacity .8s ease;pointer-events:none}
+#seat .page-head,#seat .seat-cols-head,#seat .plane-body-wrap,#seat #btn-seat-next,#seat .preload-bar{position:relative;z-index:2}
+#seat .plane-body-wrap{transition:transform 1.15s cubic-bezier(.5,0,.2,1),opacity .95s ease;will-change:transform,opacity}
+#seat .page-head,#seat .seat-cols-head,#seat #btn-seat-next{transition:transform .7s cubic-bezier(.5,0,.2,1),opacity .55s ease}
+#seat.confirming #seat-map{opacity:1}
+#seat.confirming .plane-body-wrap{transform:translateY(-17vh) scale(.5);opacity:0;pointer-events:none}
+#seat.confirming .page-head,#seat.confirming .seat-cols-head{transform:translateY(-26px);opacity:0;pointer-events:none}
+#seat.confirming #btn-seat-next{transform:translateY(34px);opacity:0;pointer-events:none}
+#btn-seat-next.rise{animation:confirm-rise .55s cubic-bezier(.2,1.45,.36,1)}
+@keyframes confirm-rise{from{transform:translateY(64px);opacity:.35}to{transform:none;opacity:1}}
+#ticket-map{transition:filter .8s ease,transform .8s ease}
+#ticket.checked-bg #ticket-map{filter:blur(7px) brightness(.5);transform:scale(1.07)}
+.boarding-pass{transition:transform .8s cubic-bezier(.22,1,.36,1)}
+#ticket.checked-bg .boarding-pass{transform:scale(.975)}
+#btn-checkin{margin-top:0;position:relative;z-index:9}
+@media (prefers-reduced-motion:reduce){#seat .plane-body-wrap,#seat-map,#ticket-map{transition-duration:.05s}}

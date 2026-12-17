@@ -1012,7 +1012,8 @@ function chooseScene(scene){
     const ic=document.createElement('span');ic.className='seat-scene-ic';
     ic.textContent=SCENE_ICON[scene]||'✦';el.appendChild(ic);}
   $('#scene-sheet').classList.add('hidden');
-  $('#btn-seat-next').disabled=false;
+  const nb=$('#btn-seat-next'); nb.disabled=false;
+  nb.classList.remove('rise'); void nb.offsetWidth; nb.classList.add('rise');
   toast(`${state.seat} · ${scene}场景已设定`);
 }
 $$('#scene-sheet .scene-pill[data-scene]').forEach(p=>
@@ -1026,22 +1027,50 @@ $('#scene-custom-ok').addEventListener('click',()=>{
   if(!v){toast('先写个场景名');return;}
   chooseScene(v);
 });
+/* 确认选座转场（录屏规格）：机身缩小上移淡出，露出深色地图，
+   相机拉远框住两端+白航线逐段画出；这段时间后台预取整段航线瓦片。
+   点任意处跳过。结束状态与登机牌页地图一致，黑卡随后升起，无硬切。 */
+const seatView=new MapView($('#seat-map')); seatView.styleKey='night';
+let seatConfirming=false;
 $('#btn-seat-next').addEventListener('click',()=>{
   if(!state.seatChosen){toast('先点一个座位，设定专注场景');return;}
-  // 座位号飞入登机牌：共享元素过渡
-  const el=document.querySelector(`.seat[data-seat="${state.seat}"]`);
-  const go=()=>{renderTicket();show('ticket');
-    const bs=$('#bp-seat');bs.classList.remove('pop');void bs.offsetWidth;bs.classList.add('pop');};
-  if(el&&el.getBoundingClientRect){
-    const r=el.getBoundingClientRect();
-    const chip=document.createElement('div'); chip.className='fly-seat-chip';
-    chip.textContent=state.seat;
-    chip.style.cssText=`left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;font-size:15px`;
-    document.body.appendChild(chip);
-    requestAnimationFrame(()=>{chip.style.left='calc(50% - 34px)';chip.style.top='46%';
-      chip.style.width='68px';chip.style.height='52px';chip.style.opacity='0.15';});
-    setTimeout(()=>{chip.remove();go();},560);
-  }else go();
+  if(seatConfirming||!state.dest)return;
+  seatConfirming=true; vibrate(18);
+  const o=origin(), d=state.dest, seatEl=$('#seat');
+  startCorridorPrefetch(o,d); // 动画期间预取整段航线（同航线不重复下载）
+  const fz=Math.round(followZoomForRoute(haversine(o,d)));
+  prefetchTiles([...tilesAround(o.glat,o.glng,fz,1),...tilesAround(o.glat,o.glng,fz-1,1)],null,2,mapStyle);
+  seatEl.classList.add('confirming');
+  seatView.resize(); seatView.rotation=0; seatView.anchorY=0.34;
+  const fit=fitZoom(o,d,seatView.w||innerWidth,seatView.h||innerHeight);
+  const startZoom=Math.min(11,fit.zoom+2.6);
+  const t0=performance.now(), DUR=2400; let finished=false;
+  const finish=()=>{
+    if(finished)return; finished=true; seatConfirming=false;
+    seatEl.classList.remove('confirming');
+    renderTicket(); show('ticket');
+    const bs=$('#bp-seat'); bs.classList.remove('pop'); void bs.offsetWidth; bs.classList.add('pop');
+  };
+  const step=now=>{
+    if(finished||state.screen!=='seat')return;
+    const t=clamp((now-t0)/DUR,0,1), e=1-Math.pow(1-t,3);
+    seatView.center={lat:lerp(o.glat,fit.center.lat,e),lng:lerp(o.glng,fit.center.lng,e)};
+    seatView.zoom=lerp(startZoom,fit.zoom,e);
+    seatView.onDraw=(ctx,view)=>{
+      drawRoute(ctx,view,o,d,e,'#ffffff');
+      drawAirportChip(ctx,view,o,false);
+      drawAirportChip(ctx,view,d,t>0.85);
+      const pp=gcPoint(o,d,e), g=wgs2gcj(pp.lat,pp.lng), sp=view.toScreen(g.lat,g.lng);
+      const ahead=gcPoint(o,d,clamp(e+0.02,0,1)), ag=wgs2gcj(ahead.lat,ahead.lng), as=view.toScreen(ag.lat,ag.lng);
+      drawPlane(ctx,sp.x,sp.y,Math.atan2(as.x-sp.x,-(as.y-sp.y)),32,'#ffffff');
+    };
+    seatView.draw();
+    if(t>=1){vibrate([20,36,20]);finish();return;}
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  // 点任意处跳过（延迟挂载，避免确认按钮这次点击自己触发跳过）
+  setTimeout(()=>seatEl.addEventListener('click',finish,{once:true}),380);
 });
 
 /* ---------- 登机牌：地图航线 + 黑卡升起 + 值机撕票 ---------- */
@@ -1063,6 +1092,7 @@ function drawTicketMap(){
     setTimeout(()=>requestAnimationFrame(drawTicketMap),120);
 }
 function renderTicket(){
+  checkInDone=false;
   const o=origin(), d=state.dest;
   $('#bp-from-code').textContent=o.code; $('#bp-from-city').textContent=o.city;
   $('#bp-to-code').textContent=d.code; $('#bp-to-city').textContent=d.city;
@@ -1084,12 +1114,33 @@ function renderTicket(){
   stub.classList.remove('torn-away','dragging');
   stub.style.transform=''; stub.style.opacity='';
   bp.classList.remove('checked-in');
+  $('#ticket').classList.remove('checked-bg');
+  $('#btn-checkin').classList.remove('hidden');
   $('#tear-hint').classList.remove('hidden');
   $('#focus-row').classList.add('hidden');
   $('#btn-boarding').classList.add('hidden');
   ticketDrawUntil=performance.now()+6000;
   requestAnimationFrame(drawTicketMap);
 }
+/* 值机：手划撕票与「值机」按钮共用——条码段撕下飘走，背景地图虚化变暗，
+   出现专注模式行+准备登机 */
+let checkInDone=false;
+function completeCheckIn(dir){
+  if(checkInDone)return; checkInDone=true;
+  const stub=$('#bp-stub'), bp=$('#boarding-pass');
+  vibrate([30,50,30]);
+  stub.style.transform=`translate(${dir*72}vw,86px) rotate(${dir*18}deg)`;
+  stub.style.opacity='0';
+  bp.classList.add('checked-in');
+  $('#ticket').classList.add('checked-bg');
+  $('#tear-hint').classList.add('hidden');
+  $('#btn-checkin').classList.add('hidden');
+  setTimeout(()=>{
+    $('#focus-row').classList.remove('hidden');
+    $('#btn-boarding').classList.remove('hidden');
+  },560);
+}
+$('#btn-checkin').addEventListener('click',()=>completeCheckIn(1));
 /* 手划撕票值机：手指横向拖动条码段跟手移动+倾斜，滑过阈值撕下飘走，未过阈值弹回 */
 (function initTearGesture(){
   const stub=$('#bp-stub'), bp=$('#boarding-pass');
@@ -1114,17 +1165,9 @@ function renderTicket(){
     if(!dragging)return;
     dragging=false; stub.classList.remove('dragging');
     if(Math.abs(dx)>=THRESHOLD()){
-      done=true; vibrate([30,50,30]);
-      const dir=dx>0?1:-1;
-      stub.style.transform=`translate(${dir*72}vw,86px) rotate(${dir*18}deg)`;
-      stub.style.opacity='0';
-      bp.classList.add('checked-in');
-      $('#tear-hint').classList.add('hidden');
-      setTimeout(()=>{
-        $('#focus-row').classList.remove('hidden');
-        $('#btn-boarding').classList.remove('hidden');
-        done=false; // 下一趟 renderTicket 会重置
-      },560);
+      done=true;
+      completeCheckIn(dx>0?1:-1);
+      setTimeout(()=>{done=false;},600); // 下一趟 renderTicket 会重置
     }else{
       // 未过阈值：弹回原位
       stub.style.transform=''; stub.style.opacity='';

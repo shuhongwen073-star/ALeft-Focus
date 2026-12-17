@@ -192,6 +192,7 @@
 
 <!-- ===== 选座 ===== -->
 <section id="seat" class="screen">
+  <canvas id="seat-map" class="map-canvas" aria-hidden="true"></canvas>
   <header class="page-head">
     <button class="round-btn" data-back="picker" type="button" aria-label="返回">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
@@ -276,6 +277,7 @@
     </div>
   </div>
   <div class="tear-hint" id="tear-hint"><span class="tear-chevrons">‹‹‹</span> 滑动撕票值机 <span class="tear-chevrons right">›››</span></div>
+  <button class="white-btn" id="btn-checkin" type="button">值机</button>
   <button class="focus-row hidden" id="focus-row" type="button">
     <span class="focus-row-left">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
