@@ -8,9 +8,9 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v12';
+const VERSION = 'v13';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
-const TILE_CACHE = 'focus-flight-tiles-v1'; // 瓦片缓存跨版本保留，更新不清空地图
+const TILE_CACHE = 'focus-flight-tiles-v2'; // v13换代：清掉旧缓存里混入的Esri占位灰图，之后跨版本保留
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];
 
 const SHELL_FILES = [
@@ -72,13 +72,13 @@ async function handleTile(request) {
 
   const response = await fetch(request);
   // opaque response（跨域 no-cors）status 为 0、ok 为 false，也要缓存；
-  // 但极小响应多半是空白瓦片（高德海外空白图仅124字节），不入缓存防毒化
+  // 但小响应多半是坏图（高德海外空白124字节、Esri占位灰图2521字节），不入缓存防毒化
   if (response.ok || response.type === 'opaque') {
     const copy = response.clone();
     (async () => {
       try {
         const blob = await copy.blob();
-        if (blob.size < 700) return;
+        if (blob.size < 4000) return; // 空白124B/Esri占位2521B不入缓存防毒化
         await cache.put(key, new Response(blob, { headers: copy.headers }));
         tilePutsSinceCheck += 1;
         if (tilePutsSinceCheck >= TILE_CHECK_EVERY) {

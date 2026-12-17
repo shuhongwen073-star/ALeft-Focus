@@ -109,7 +109,7 @@ const STYLES={
    CARTO basemaps 已改为返回「API KEY REQUIRED」惨白水印瓦片（实测），彻底移除，
    不再让任何单一未验证图源当唯一底图。只用实测可达源：高德 webrd/wprd（国内可靠、
    海外返回纯色空白图）、Esri 全球街图/灰图/影像。
-   每张瓦片按 国内/海外 × std/sat 走兜底链：加载失败 / 超时(可见3s) / 空白纯色检测
+   每张瓦片按 国内/海外 × std/sat 走兜底链：加载失败 / 超时(可见6s) / 空白+占位灰图检测
    → 自动降级下一源，直到有图；链尾源即使纯色也接受（海洋本就纯色，绝不无限降级）。
    源健康熔断：某源连续失败>=5次降级45秒跳过（空白=覆盖问题，不计健康，不误伤高德国内）；
    全链失败的瓦片15秒后可重新请求，不永久死掉。 */
@@ -121,7 +121,10 @@ const TILE_SOURCES={
   'esri-imagery':(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
 };
 const sourceHealth={};
-function sourceDegraded(name){const h=sourceHealth[name];return !!(h&&h.degradedUntil>Date.now());}
+function sourceDegraded(name){
+  if(name.startsWith('gaode'))return false; // 高德是国内主源，永不熔断跳过——跳过它正是混入 Esri 拼布的元凶
+  const h=sourceHealth[name];return !!(h&&h.degradedUntil>Date.now());
+}
 function sourceResult(name,ok){
   const h=sourceHealth[name]=sourceHealth[name]||{streak:0,degradedUntil:0};
   if(ok){h.streak=0;h.degradedUntil=0;}
@@ -140,9 +143,11 @@ function tileInChina(z,x,y){ // 瓦片中心是否在高德覆盖区内
 }
 function tileChain(z,x,y,kind){
   const cn=tileInChina(z,x,y);
+  // 国内：高德同源换域名重试两次（stage 参与子域名轮换），再换高德另一图层，
+  // Esri 只在高德全失败时作最后兜底——同一屏只用高德一家，避免多源拼布色差/错位
   const chain=kind==='sat'
-    ?(cn?['gaode-sat','esri-imagery','esri-street']:['esri-imagery','gaode-sat','esri-street'])
-    :(cn?['gaode-std','esri-street','gaode-sat']:['esri-street','esri-gray','gaode-std']);
+    ?(cn?['gaode-sat','gaode-sat','gaode-std','esri-imagery']:['esri-imagery','esri-street','gaode-sat'])
+    :(cn?['gaode-std','gaode-std','gaode-sat','esri-street']:['esri-street','esri-gray','gaode-std']);
   const avail=chain.filter(s=>!sourceDegraded(s));
   return avail.length?avail:chain; // 全降级也得试，绝不直接空白
 }
@@ -197,18 +202,27 @@ function requestTile(z,x,y,priority,onload,styleKey){
   enqueueTile(e.job);
   return e;
 }
-/* 空白/纯色检测：高德海外空白图是整张纯色（惨白或纯黑）；真实瓦片哪怕海洋也有明暗差 */
+/* 坏图检测：①空白/纯色（高德海外空白图整张纯色）；
+   ②Esri「Map data not yet available」占位灰图——实测特征：2521字节、平均亮度≈205、
+   标准差≈3.4、饱和度=0（整图零色彩+中灰+近乎平坦，只有斜排小字）。
+   真实瓦片哪怕海洋/雪地也有色彩或明暗差；Esri 灰图亮度≈233 不误伤。 */
 function tileLooksBlank(img){
   try{
-    const c=document.createElement('canvas');c.width=c.height=16;
-    const x=c.getContext('2d');x.drawImage(img,0,0,16,16);
-    const d=x.getImageData(0,0,16,16).data;
-    let mn=255,mx=0,sum=0;const lum=[];
-    for(let i=0;i<d.length;i+=4){const v=(d[i]+d[i+1]+d[i+2])/3;lum.push(v);sum+=v;if(v<mn)mn=v;if(v>mx)mx=v;}
-    const mean=sum/lum.length;
+    const c=document.createElement('canvas');c.width=c.height=32;
+    const x=c.getContext('2d');x.drawImage(img,0,0,32,32);
+    const d=x.getImageData(0,0,32,32).data;
+    let mn=255,mx=0,sum=0,satSum=0;const lum=[];
+    for(let i=0;i<d.length;i+=4){
+      const v=(d[i]+d[i+1]+d[i+2])/3;lum.push(v);sum+=v;
+      satSum+=Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2]);
+      if(v<mn)mn=v;if(v>mx)mx=v;
+    }
+    const mean=sum/lum.length, meanSat=satSum/lum.length;
     let varSum=0;for(const v of lum)varSum+=(v-mean)*(v-mean);
     const std=Math.sqrt(varSum/lum.length);
-    return (mx-mn)<=8&&std<=2.5;
+    if((mx-mn)<=8&&std<=2.5)return true; // 纯色空白
+    if(meanSat<3&&mean>185&&mean<222&&std<9)return true; // Esri 无数据占位灰图
+    return false;
   }catch(e){return false;} // 读不了像素就当有图，宁可画也不空白
 }
 function pumpTiles(){
@@ -236,9 +250,9 @@ function pumpTiles(){
       pumpTiles();
     };
     // 看门狗：可见瓦片超3秒未回就降级下一源，不占连接等死（预取放宽到5秒）
-    const watchdog=setTimeout(()=>{try{job.e.img.src='';}catch(e){} finish('fail');},job.prio<=1?3000:5000);
+    const watchdog=setTimeout(()=>{try{job.e.img.src='';}catch(e){} finish('fail');},job.prio<=1?6000:8000); // 父级兜底先铺着，宁可等高德也不急着降级拼布
     job.e.img.onload=()=>{
-      if(tileLooksBlank(job.e.img)&&job.stage<job.chain.length-1){finish('blank');return;}
+      if(tileLooksBlank(job.e.img)){finish('blank');return;} // 链尾坏图也拒绝，父级瓦片兜底
       finish('ok');
     };
     job.e.img.onerror=()=>finish('fail');
@@ -1027,50 +1041,32 @@ $('#scene-custom-ok').addEventListener('click',()=>{
   if(!v){toast('先写个场景名');return;}
   chooseScene(v);
 });
-/* 确认选座转场（录屏规格）：机身缩小上移淡出，露出深色地图，
-   相机拉远框住两端+白航线逐段画出；这段时间后台预取整段航线瓦片。
-   点任意处跳过。结束状态与登机牌页地图一致，黑卡随后升起，无硬切。 */
-const seatView=new MapView($('#seat-map')); seatView.styleKey='night';
+/* 确认选座（用户原意）：一整架飞机从屏幕上方横贯划过，带动机票像打印机一样
+   从出票口逐段吐出——不是直接升起出现。这段时间后台预取整段航线瓦片。 */
 let seatConfirming=false;
 $('#btn-seat-next').addEventListener('click',()=>{
   if(!state.seatChosen){toast('先点一个座位，设定专注场景');return;}
   if(seatConfirming||!state.dest)return;
   seatConfirming=true; vibrate(18);
-  const o=origin(), d=state.dest, seatEl=$('#seat');
-  startCorridorPrefetch(o,d); // 动画期间预取整段航线（同航线不重复下载）
+  const o=origin(), d=state.dest;
+  startCorridorPrefetch(o,d); // 飞机划过+打印期间预取整段航线（同航线不重复下载）
   const fz=Math.round(followZoomForRoute(haversine(o,d)));
   prefetchTiles([...tilesAround(o.glat,o.glng,fz,1),...tilesAround(o.glat,o.glng,fz-1,1)],null,2,mapStyle);
-  seatEl.classList.add('confirming');
-  seatView.resize(); seatView.rotation=0; seatView.anchorY=0.34;
-  const fit=fitZoom(o,d,seatView.w||innerWidth,seatView.h||innerHeight);
-  const startZoom=Math.min(11,fit.zoom+2.6);
-  const t0=performance.now(), DUR=2400; let finished=false;
-  const finish=()=>{
-    if(finished)return; finished=true; seatConfirming=false;
-    seatEl.classList.remove('confirming');
-    renderTicket(); show('ticket');
-    const bs=$('#bp-seat'); bs.classList.remove('pop'); void bs.offsetWidth; bs.classList.add('pop');
-  };
-  const step=now=>{
-    if(finished||state.screen!=='seat')return;
-    const t=clamp((now-t0)/DUR,0,1), e=1-Math.pow(1-t,3);
-    seatView.center={lat:lerp(o.glat,fit.center.lat,e),lng:lerp(o.glng,fit.center.lng,e)};
-    seatView.zoom=lerp(startZoom,fit.zoom,e);
-    seatView.onDraw=(ctx,view)=>{
-      drawRoute(ctx,view,o,d,e,'#ffffff');
-      drawAirportChip(ctx,view,o,false);
-      drawAirportChip(ctx,view,d,t>0.85);
-      const pp=gcPoint(o,d,e), g=wgs2gcj(pp.lat,pp.lng), sp=view.toScreen(g.lat,g.lng);
-      const ahead=gcPoint(o,d,clamp(e+0.02,0,1)), ag=wgs2gcj(ahead.lat,ahead.lng), as=view.toScreen(ag.lat,ag.lng);
-      drawPlane(ctx,sp.x,sp.y,Math.atan2(as.x-sp.x,-(as.y-sp.y)),32,'#ffffff');
-    };
-    seatView.draw();
-    if(t>=1){vibrate([20,36,20]);finish();return;}
-    requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-  // 点任意处跳过（延迟挂载，避免确认按钮这次点击自己触发跳过）
-  setTimeout(()=>seatEl.addEventListener('click',finish,{once:true}),380);
+  renderTicket(); show('ticket');
+  const ticketEl=$('#ticket');
+  ticketEl.classList.remove('printing','flyover');
+  void ticketEl.offsetWidth;
+  ticketEl.classList.add('flyover'); // 整架飞机横贯屏幕上方
+  // 飞机划到中段时开始打印：机票从出票口逐段吐出
+  setTimeout(()=>{
+    ticketEl.classList.add('printing');
+    vibrate([12,60,12,60,12]); // 打印机的哒哒感
+  },520);
+  setTimeout(()=>{ // 打印完成才露出撕票提示
+    ticketEl.classList.remove('flyover');
+    $('#tear-hint').classList.remove('hidden');
+    seatConfirming=false;
+  },520+1900);
 });
 
 /* ---------- 登机牌：地图航线 + 黑卡升起 + 值机撕票 ---------- */
@@ -1114,15 +1110,14 @@ function renderTicket(){
   stub.classList.remove('torn-away','dragging');
   stub.style.transform=''; stub.style.opacity='';
   bp.classList.remove('checked-in');
-  $('#ticket').classList.remove('checked-bg');
-  $('#btn-checkin').classList.remove('hidden');
-  $('#tear-hint').classList.remove('hidden');
+  $('#ticket').classList.remove('checked-bg','printing','flyover');
+  $('#tear-hint').classList.add('hidden'); // 打印完成后再露出撕票提示
   $('#focus-row').classList.add('hidden');
   $('#btn-boarding').classList.add('hidden');
   ticketDrawUntil=performance.now()+6000;
   requestAnimationFrame(drawTicketMap);
 }
-/* 值机：手划撕票与「值机」按钮共用——条码段撕下飘走，背景地图虚化变暗，
+/* 值机：只能靠用户真实手指滑动撕票（无点按自动撕）——条码段撕下飘走，背景地图虚化变暗，
    出现专注模式行+准备登机 */
 let checkInDone=false;
 function completeCheckIn(dir){
@@ -1134,13 +1129,11 @@ function completeCheckIn(dir){
   bp.classList.add('checked-in');
   $('#ticket').classList.add('checked-bg');
   $('#tear-hint').classList.add('hidden');
-  $('#btn-checkin').classList.add('hidden');
   setTimeout(()=>{
     $('#focus-row').classList.remove('hidden');
     $('#btn-boarding').classList.remove('hidden');
   },560);
 }
-$('#btn-checkin').addEventListener('click',()=>completeCheckIn(1));
 /* 手划撕票值机：手指横向拖动条码段跟手移动+倾斜，滑过阈值撕下飘走，未过阈值弹回 */
 (function initTearGesture(){
   const stub=$('#bp-stub'), bp=$('#boarding-pass');
@@ -1159,6 +1152,8 @@ $('#btn-checkin').addEventListener('click',()=>completeCheckIn(1));
     const rot=clamp(dx/14,-14,14);
     stub.style.transform=`translate(${dx}px,${dy}px) rotate(${rot}deg)`;
     stub.style.opacity=String(clamp(1-Math.abs(dx)/340,0.35,1));
+    const tick=Math.floor(Math.abs(dx)/36);
+    if(tick!==(stub._tick||0)){stub._tick=tick;if(tick>0)vibrate(6);} // 齿孔逐段撕开的震感
     if(Math.abs(dx)>24)$('#tear-hint').classList.add('dim');
   });
   const finish=e=>{
@@ -1470,8 +1465,8 @@ $('#btn-refollow').addEventListener('click',()=>{
   if(state.dest)flight.zoomTarget=followZoomForRoute(haversine(origin(),state.dest));
   $('#btn-refollow').classList.add('hidden'); vibrate(10);
 });
-$('#btn-zoom-in').addEventListener('click',()=>{flight.zoomTarget=clamp(flight.zoomTarget+0.7,5,13.8);});
-$('#btn-zoom-out').addEventListener('click',()=>{flight.zoomTarget=clamp(flight.zoomTarget-0.7,5,13.8);});
+$('#btn-zoom-in').addEventListener('click',()=>{flight.zoomTarget=clamp(flight.zoomTarget+0.7,5,12.6);});
+$('#btn-zoom-out').addEventListener('click',()=>{flight.zoomTarget=clamp(flight.zoomTarget-0.7,5,12.6);});
 
 /* 地图手势（飞行页+选机场共用）：单指拖动惯性、双指捏合1:1跟手中心锚定、双击放大、滚轮
    真机要点：touch-action:none 在 canvas 上；setPointerCapture 防手指滑出丢失；
@@ -1560,7 +1555,7 @@ attachMapGestures($('#flight-map'),{
   onPinch(dz,mx,my,mdx,mdy){
     pauseFollow();
     const oldZoom=flight.zoom;
-    flight.zoom=flight.zoomTarget=clamp(flight.zoom+dz,5,13.8);
+    flight.zoom=flight.zoomTarget=clamp(flight.zoom+dz,5,12.6);
     const k=2**(flight.zoom-oldZoom);
     // 双指中心锚定：中心下方的地面点缩放前后不动
     const vx=mx-flightView.w/2, vy=my-flightView.h*flightView.anchorY;
@@ -1570,7 +1565,7 @@ attachMapGestures($('#flight-map'),{
     if(mdx||mdy){const mw=screenToWorldDelta(mdx,mdy,flightView.rotation);
       flight.panOffset.x+=mw.x; flight.panOffset.y+=mw.y;}
   },
-  onDoubleTap(){flight.zoomTarget=clamp(flight.zoomTarget+1,5,13.8);vibrate(8);},
+  onDoubleTap(){flight.zoomTarget=clamp(flight.zoomTarget+1,5,12.6);vibrate(8);},
 });
 function pauseFollow(){
   if(flight.follow){flight.follow=false;$('#btn-refollow').classList.remove('hidden');}
