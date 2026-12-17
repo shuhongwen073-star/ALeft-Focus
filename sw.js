@@ -2,13 +2,13 @@
  *
  * 策略：
  * - 应用外壳 cache-first，离线可打开；导航请求失败时回退 index.html。
- * - 高德瓦片（*.autonavi.com）runtime cache-first，独立 cache，
+ * - 瓦片（高德 *.autonavi.com + Esri server.arcgisonline.com）runtime cache-first，独立 cache，
  *   条目上限约 8000（瓦片平均约 25KB，近似 200MB），超限批量淘汰最旧条目。
  *   cache.keys() 按写入顺序返回，故以 FIFO 近似 LRU（命中不刷新顺序）。
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v10';
+const VERSION = 'v11';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
 const TILE_CACHE = 'focus-flight-tiles-v1'; // 瓦片缓存跨版本保留，更新不清空地图
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];
@@ -71,15 +71,22 @@ async function handleTile(request) {
   if (cached) return cached;
 
   const response = await fetch(request);
-  // opaque response（跨域 no-cors）status 为 0、ok 为 false，也要缓存
+  // opaque response（跨域 no-cors）status 为 0、ok 为 false，也要缓存；
+  // 但极小响应多半是空白瓦片（高德海外空白图仅124字节），不入缓存防毒化
   if (response.ok || response.type === 'opaque') {
-    await cache.put(key, response.clone());
-    tilePutsSinceCheck += 1;
-    if (tilePutsSinceCheck >= TILE_CHECK_EVERY) {
-      tilePutsSinceCheck = 0;
-      // 不阻塞瓦片返回，清理在后台进行
-      trimTileCache(cache).catch(() => {});
-    }
+    const copy = response.clone();
+    (async () => {
+      try {
+        const blob = await copy.blob();
+        if (blob.size < 700) return;
+        await cache.put(key, new Response(blob, { headers: copy.headers }));
+        tilePutsSinceCheck += 1;
+        if (tilePutsSinceCheck >= TILE_CHECK_EVERY) {
+          tilePutsSinceCheck = 0;
+          trimTileCache(cache).catch(() => {});
+        }
+      } catch (e) { /* 缓存失败不影响瓦片本身 */ }
+    })();
   }
   return response;
 }
@@ -130,7 +137,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.hostname.includes('autonavi.com')) {
+  if (url.hostname.includes('autonavi.com') || url.hostname === 'server.arcgisonline.com') {
     event.respondWith(handleTile(request));
   } else if (url.origin === self.location.origin) {
     event.respondWith(handleShell(request, event));
