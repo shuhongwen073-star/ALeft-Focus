@@ -17,14 +17,11 @@ window.FF_CONFIG = {
   /* 腾讯地图 JavaScript API GL 矢量引擎（v21，优先级高于高德）：
    * 腾讯位置服务 lbs.qq.com 创建应用+Key 后填入，步骤见 SETUP-TENCENT.md。
    * key 是前端公开值（靠域名白名单保护），白名单填 shuhongwen073-star.github.io。
-   * 个性化样式槽位已按用户实际绑定调整（v24，2026-12-19 截图确认
-   * 「已绑定样式：经典 + 微信深色」）。编号假设：腾讯官方文档称绑定的
-   * 两套样式 ID 即 style1/style2（按控制台绑定列表顺序），且第一个样式
-   * 不可删除（默认经典）；截图顺序经典在前、微信深色在后，故
-   *   style1=经典（日间/复古/海蓝/森绿） style2=微信深色（夜航/夜间/日落/紫罗）
+   * 个性化样式槽位（v25 真机实测结论，2026-12-19 SHA→CJU 录屏）：
+   * 用户绑定「经典 + 微信深色」，实测编号与控制台列表顺序相反——
+   *   style1=微信深色（夜航/夜间/日落/紫罗） style2=经典（日间/复古/海蓝/森绿）
    * 海蓝/森绿无独立槽位，暂用经典；卫星样式走卫星底图不需要槽位。
-   * 若真机夜间变浅/日间变深，说明编号假设反了，交换 dark/light 即可；
-   * 图层面板引擎状态行会显示当前 style 编号便于核对。 */
+   * 图层面板引擎状态行显示当前 style 编号便于核对。 */
   TENCENT_KEY: 'MZYBZ-EHACQ-BIP5H-BXYBW-EHABK-QMB5F',
-  TENCENT_STYLE_SLOTS: { dark: 'style2', light: 'style1', green: 'style1' },
+  TENCENT_STYLE_SLOTS: { dark: 'style1', light: 'style2', green: 'style2' },
 };

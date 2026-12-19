@@ -313,11 +313,17 @@ ok('腾讯卫星样式走卫星底图',tencent.styleFor('satellite').satellite==
   &&keys.filter(k=>k!=='satellite').every(k=>tencent.styleFor(k).satellite===false)
   &&/type: 'satellite', features: \['base', 'road'\]/.test(tencentJs));
 ok('腾讯未知样式回退夜航',tencent.styleFor('nope')===tencent.TENCENT_STYLES.nightflight);
-ok('v24默认槽位 经典style1/微信深色style2',tencent.slotId('night',{})==='style2'
-  &&tencent.slotId('nightflight',{})==='style2'&&tencent.slotId('sunset',{})==='style2'
-  &&tencent.slotId('violet',{})==='style2'&&tencent.slotId('day',{})==='style1'
-  &&tencent.slotId('retro',{})==='style1'&&tencent.slotId('ocean',{})==='style1'
-  &&tencent.slotId('forest',{})==='style1'&&tencent.slotId('satellite',{})===null);
+ok('v25真机实测槽位 微信深色style1/经典style2',tencent.slotId('night',{})==='style1'
+  &&tencent.slotId('nightflight',{})==='style1'&&tencent.slotId('sunset',{})==='style1'
+  &&tencent.slotId('violet',{})==='style1'&&tencent.slotId('day',{})==='style2'
+  &&tencent.slotId('retro',{})==='style2'&&tencent.slotId('ocean',{})==='style2'
+  &&tencent.slotId('forest',{})==='style2'&&tencent.slotId('satellite',{})===null);
+ok('夜航非卫星:矢量深色槽位,卫星只允许satellite样式',tencent.styleFor('nightflight').satellite===false
+  &&tencent.styleFor('nightflight').slot==='dark'
+  &&keys.filter(k=>tencent.styleFor(k).satellite).join()==='satellite');
+ok('v25防闪屏:矢量互切不重设底图+相机单次easeTo',/baseKey !== this\._baseKey/.test(tencentJs)
+  &&/easeTo\(cam, \{ duration: 0 \}\)/.test(tencentJs)
+  &&/offsetKey !== this\._offsetKey/.test(tencentJs));
 ok('槽位可由 config 覆盖',tencent.slotId('night',{TENCENT_STYLE_SLOTS:{dark:'style3'}})==='style3');
 // 旋转换算：官方 MapOptions rotation 顺时针为正，与高德同向
 ok('腾讯旋转换算 北向=0 东北45=315 正南=180',tencent.rotationDeg(0)===0
@@ -334,13 +340,13 @@ ok('腾讯引擎矩阵:SDK未就绪回退栅格',tencent.shouldUse('gaode',false
 ok('腾讯 SDK 官方加载地址',/map\.qq\.com\/api\/gljs\?v=1\.exp&key=/.test(tencentJs));
 ok('腾讯 SDK 加载超时回退',/20000/.test(tencentJs)
   &&/loadState = 'failed'/.test(tencentJs));
-ok('config 已填 TENCENT_KEY+v24槽位dark style2/light style1/green style1',/TENCENT_KEY:\s*'[A-Z0-9]{5}(-[A-Z0-9]{5}){5}'/.test(configJs)
-  &&/TENCENT_STYLE_SLOTS:\s*\{ dark: 'style2', light: 'style1', green: 'style1' \}/.test(configJs));
+ok('config 已填 TENCENT_KEY+v25槽位dark style1/light style2/green style2',/TENCENT_KEY:\s*'[A-Z0-9]{5}(-[A-Z0-9]{5}){5}'/.test(configJs)
+  &&/TENCENT_STYLE_SLOTS:\s*\{ dark: 'style1', light: 'style2', green: 'style2' \}/.test(configJs));
 ok('脚本顺序 config→amap→tencent→app',html.indexOf('config.js')<html.indexOf('amap.js')
   &&html.indexOf('amap.js')<html.indexOf('tencent.js')
   &&html.indexOf('tencent.js')<html.indexOf('app.js'));
-ok('SW 外壳含 tencent.js 且版本 v24',/'tencent\.js'/.test(sw)&&/VERSION = 'v24'/.test(sw));
-ok('首页版本标记 v24',/· v24</.test(html));
+ok('SW 外壳含 tencent.js 且版本 v25',/'tencent\.js'/.test(sw)&&/VERSION = 'v25'/.test(sw));
+ok('首页版本标记 v25',/· v25</.test(html));
 // 引擎优先级与 MapView 泛化集成
 ok('引擎优先级 腾讯>高德>栅格',/FFTencent\.configured\(\)\)\?FFTencent/.test(app)
   &&/FFAmap\.configured\(\)\)\?FFAmap:null/.test(app));
@@ -349,11 +355,10 @@ ok('四屏挂选定引擎控制器',/pickerView\.attachVector\(vecEngine/.test(a
   &&/ticketView\.attachVector\(vecEngine/.test(app)
   &&/flightView\.attachVector\(vecEngine/.test(app));
 ok('叠加层坐标经 projectToContainer 对齐',/projectToContainer\(new global\.TMap\.LatLng\(lat, lng\)\)/.test(tencentJs));
-ok('腾讯相机同步 rotation/pitch/zoom/center/offset',/setRotation\(rotationDeg/.test(tencentJs)
-  &&/setPitch\(Math\.max\(0, Math\.min\(80/.test(tencentJs)
-  &&/setZoom\(state\.zoom\)/.test(tencentJs)
-  &&/setCenter\(new TMap\.LatLng\(state\.center\.lat, state\.center\.lng\)\)/.test(tencentJs)
-  &&/setOffset\(\{ x: 0, y: \(anchorY - 0\.5\) \* h \}\)/.test(tencentJs));
+ok('腾讯相机同步 easeTo四量+offset变化才设',/easeTo\(cam, \{ duration: 0 \}\)/.test(tencentJs)
+  &&/rotation: rotationDeg\(state\.rotation/.test(tencentJs)
+  &&/pitch: Math\.max\(0, Math\.min\(80/.test(tencentJs)
+  &&/setOffset/.test(tencentJs));
 ok('腾讯 3D 模式+关控件+手势开关',/viewMode: '3D'/.test(tencentJs)
   &&/showControl: false/.test(tencentJs)
   &&/draggable: !!hooks\.gestures/.test(tencentJs)
