@@ -321,9 +321,15 @@ ok('v25真机实测槽位 微信深色style1/经典style2',tencent.slotId('night
 ok('夜航非卫星:矢量深色槽位,卫星只允许satellite样式',tencent.styleFor('nightflight').satellite===false
   &&tencent.styleFor('nightflight').slot==='dark'
   &&keys.filter(k=>tencent.styleFor(k).satellite).join()==='satellite');
-ok('v25防闪屏:矢量互切不重设底图+相机单次easeTo',/baseKey !== this\._baseKey/.test(tencentJs)
-  &&/easeTo\(cam, \{ duration: 0 \}\)/.test(tencentJs)
+ok('v25防闪屏:矢量互切不重设底图',/baseKey !== this\._baseKey/.test(tencentJs)
   &&/offsetKey !== this\._offsetKey/.test(tencentJs));
+ok('v26相机稳定:禁用easeTo动画+即时setter按字段节流',!/\.easeTo\(/.test(tencentJs)
+  &&/angDiff > 0\.01/.test(tencentJs)&&/this\._cam = \{ rotation/.test(tencentJs));
+ok('v26手势只认触摸:rotatestart/pitchstart不作手势起点',!/on\('rotatestart', gestureStart\)/.test(tencentJs)
+  &&!/on\('pitchstart', gestureStart\)/.test(tencentJs)
+  &&/on\('touchstart', gestureStart\)/.test(tencentJs));
+ok('v26中心只手势结束回读一次:飞行帧内不每帧getCenter',!/flightView\.vecCtl\.getCenter\(\); \/\/ 矢量模式/.test(app)
+  &&/只回读一次，防 offset 叠加漂移/.test(app));
 ok('槽位可由 config 覆盖',tencent.slotId('night',{TENCENT_STYLE_SLOTS:{dark:'style3'}})==='style3');
 // 旋转换算：官方 MapOptions rotation 顺时针为正，与高德同向
 ok('腾讯旋转换算 北向=0 东北45=315 正南=180',tencent.rotationDeg(0)===0
@@ -345,8 +351,8 @@ ok('config 已填 TENCENT_KEY+v25槽位dark style1/light style2/green style2',/T
 ok('脚本顺序 config→amap→tencent→app',html.indexOf('config.js')<html.indexOf('amap.js')
   &&html.indexOf('amap.js')<html.indexOf('tencent.js')
   &&html.indexOf('tencent.js')<html.indexOf('app.js'));
-ok('SW 外壳含 tencent.js 且版本 v25',/'tencent\.js'/.test(sw)&&/VERSION = 'v25'/.test(sw));
-ok('首页版本标记 v25',/· v25</.test(html));
+ok('SW 外壳含 tencent.js 且版本 v26',/'tencent\.js'/.test(sw)&&/VERSION = 'v26'/.test(sw));
+ok('首页版本标记 v26',/· v26</.test(html));
 // 引擎优先级与 MapView 泛化集成
 ok('引擎优先级 腾讯>高德>栅格',/FFTencent\.configured\(\)\)\?FFTencent/.test(app)
   &&/FFAmap\.configured\(\)\)\?FFAmap:null/.test(app));
@@ -355,7 +361,7 @@ ok('四屏挂选定引擎控制器',/pickerView\.attachVector\(vecEngine/.test(a
   &&/ticketView\.attachVector\(vecEngine/.test(app)
   &&/flightView\.attachVector\(vecEngine/.test(app));
 ok('叠加层坐标经 projectToContainer 对齐',/projectToContainer\(new global\.TMap\.LatLng\(lat, lng\)\)/.test(tencentJs));
-ok('腾讯相机同步 easeTo四量+offset变化才设',/easeTo\(cam, \{ duration: 0 \}\)/.test(tencentJs)
+ok('腾讯相机同步 即时setter四量+offset变化才设',/this\.map\.setCenter\(cam\.center\)/.test(tencentJs)
   &&/rotation: rotationDeg\(state\.rotation/.test(tencentJs)
   &&/pitch: Math\.max\(0, Math\.min\(80/.test(tencentJs)
   &&/setOffset/.test(tencentJs));

@@ -131,6 +131,7 @@
     const ctl = {
       host, map: null, active: false, gesturing: false,
       _styleKey: null, _terrain: null, _syncKey: '', _sizeKey: '', _baseKey: null, _slotId: null, _offsetKey: '',
+      _cam: null, // 上次已下发的相机四量（按字段节流，只下发真变化的量）
 
       setActive(on) {
         if (this.active === on) return;
@@ -164,6 +165,10 @@
           showControl: false,
         });
         } catch (e) { loadError = 'init-error:' + String(e && e.message || e).slice(0, 80); return false; }
+        // v26 根治视角乱飘：程序化 setRotation/setPitch/easeTo 同样触发
+        // rotatestart/pitchstart/panstart，旧版把它们当用户手势 -> pauseFollow
+        // -> 每帧回读 getCenter 再叠加 offset，中心逐帧漂移整屏乱飘。
+        // 用户手势只认真实触摸/拖拽起点；旋转/俯仰事件只作收尾信号。
         const gestureStart = () => {
           if (this.gesturing) return;
           this.gesturing = true;
@@ -173,16 +178,15 @@
           if (!this.gesturing) return;
           this.gesturing = false;
           this._syncKey = ''; // 手势后强制回正旋转/俯仰/锚点
+          this._cam = null; // 相机已被用户改动，下帧四量全量重下发
           if (hooks.onGestureEnd) hooks.onGestureEnd(this.map);
         };
-        this.map.on('dragstart', gestureStart);
-        this.map.on('rotatestart', gestureStart);
-        this.map.on('pitchstart', gestureStart);
-        this.map.on('touchstart', gestureStart); // 捏合缩放无 zoomend 事件，靠 idle 收尾
+        this.map.on('touchstart', gestureStart); // 真实手指落屏（捏合/旋转/俯仰都从这里开始）
+        this.map.on('dragstart', gestureStart); // 鼠标拖拽（桌面调试）
         this.map.on('dragend', gestureEnd);
         this.map.on('rotateend', gestureEnd);
         this.map.on('pitchend', gestureEnd);
-        this.map.on('idle', gestureEnd); // 仅 gesturing 时生效，程序化同步不误触发
+        this.map.on('idle', gestureEnd); // 捏合无 zoomend，靠 idle 收尾；仅 gesturing 时生效
         if (hooks.onTap) {
           this.map.on('click', (e) => {
             // MapEvent 只给 latLng，换算回容器像素与栅格点选共用同一通道
@@ -259,15 +263,20 @@
             rotation: rotationDeg(state.rotation || 0),
             pitch: Math.max(0, Math.min(80, state.pitch || 0)),
           };
-          // 单次 easeTo 同步四量（官方 API，duration:0 即时）：旧版逐个 setter
-          // 每帧触发多次中间渲染，缩放/跟随时底图与叠加层错拍闪烁（v25）
-          if (typeof this.map.easeTo === 'function') this.map.easeTo(cam, { duration: 0 });
-          else {
-            this.map.setRotation(cam.rotation);
-            this.map.setPitch(cam.pitch);
-            this.map.setZoom(cam.zoom);
-            this.map.setCenter(cam.center);
-          }
+          // v26 根治视角乱飘：easeTo 官方定义是「平滑过渡」动画，duration:0
+          // 每帧调用等于每帧重启一段过渡，相机永远停在半路插值、整屏乱飘
+          // （v25 真机录屏 SHA->PVG 底图东西乱窜大片空白）。改即时 setter
+          // 按字段节流：rotation/pitch/zoom 只在真变化时下发，center 跟随
+          // 小步下发；静止帧零下发，相机参数恒定不漂移。
+          const prev = this._cam;
+          const angDiff = prev ? Math.abs(((cam.rotation - prev.rotation + 540) % 360) - 180) : 999;
+          if (!prev || angDiff > 0.01) this.map.setRotation(cam.rotation);
+          if (!prev || Math.abs(cam.pitch - prev.pitch) > 0.01) this.map.setPitch(cam.pitch);
+          if (!prev || Math.abs(cam.zoom - prev.zoom) > 0.001) this.map.setZoom(cam.zoom);
+          if (!prev || Math.abs(state.center.lat - prev.lat) > 1e-7
+              || Math.abs(state.center.lng - prev.lng) > 1e-7) this.map.setCenter(cam.center);
+          this._cam = { rotation: cam.rotation, pitch: cam.pitch, zoom: cam.zoom,
+            lat: state.center.lat, lng: state.center.lng };
           // 锚点偏移：offset 为地图中心与容器的偏移（右/下为正，官方 MapOptions），
           // 飞行跟随 anchorY=0.62 时中心点下移 0.12*h 落在飞机锚点处
           const anchorY = state.anchorY || 0.5;

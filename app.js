@@ -1427,8 +1427,8 @@ function flightLoop(){
       flightView.center={lat:gpos.lat,lng:gpos.lng};
       flight.panOffset={x:0,y:0};
     }else if(flightView.vecOn&&flightView.vecCtl){
-      const c=flightView.vecCtl.getCenter(); // 矢量模式用户拖动后以 SDK 相机为准
-      if(c)flightView.center=c;
+      // v26: 中心只在手势结束时回读一次（onGestureEnd），不在这里每帧回读——
+      // getCenter 含 setOffset 锚点偏移，每帧回读再下发会逐帧叠加漂移整屏乱飘
     }else{
       const c=project(gpos.lat,gpos.lng,flight.zoom);
       flightView.center=unproject(c.x-flight.panOffset.x,c.y-flight.panOffset.y,flight.zoom);
@@ -2053,6 +2053,7 @@ if(vecEngine){
   flightView.attachVector(vecEngine,{gestures:true,
     onGestureStart(){pauseFollow();},
     onGestureEnd(){
+      const c=flightView.vecCtl.getCenter(); if(c)flightView.center=c; // 只回读一次，防 offset 叠加漂移
       const z=flightView.vecCtl.getZoom();
       if(z!=null)flight.zoom=flight.zoomTarget=clamp(z,5,12.6);
     }});
