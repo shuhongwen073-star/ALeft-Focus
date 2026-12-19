@@ -20,7 +20,9 @@ window.FF_CONFIG = {
    * 个性化样式槽位需在控制台「个性化地图」与 key 绑定：
    *   style1=墨渊（深色，夜航/夜间/日落/紫罗） style2=白浅或经典（日间/复古）
    *   style3=烟翠（海蓝/森绿）；卫星样式走卫星底图不需要槽位。
-   * 绑定的编号不同就改下面三行；留空 key=栅格引擎照常。 */
-  TENCENT_KEY: '',
+   * 绑定的编号不同就改下面三行。已启用（2026-12-19 用户创建 Key，
+   * SDK 联调 HTTP 200 返回 TMap 1.8.3.2）；样式槽位待用户在个性化地图绑定，
+   * 未绑定时 SDK 回退默认经典样式。 */
+  TENCENT_KEY: 'MZYBZ-EHACQ-BIP5H-BXYBW-EHABK-QMB5F',
   TENCENT_STYLE_SLOTS: { dark: 'style1', light: 'style2', green: 'style3' },
 };
