@@ -14,4 +14,13 @@ window.FF_CONFIG = {
    * shuhongwen073-star.github.io 加进 key 的域名白名单。留空=栅格引擎照常。 */
   AMAP_KEY: '',
   AMAP_SECURITY_CODE: '',
+  /* 腾讯地图 JavaScript API GL 矢量引擎（v21，优先级高于高德）：
+   * 腾讯位置服务 lbs.qq.com 创建应用+Key 后填入，步骤见 SETUP-TENCENT.md。
+   * key 是前端公开值（靠域名白名单保护），白名单填 shuhongwen073-star.github.io。
+   * 个性化样式槽位需在控制台「个性化地图」与 key 绑定：
+   *   style1=墨渊（深色，夜航/夜间/日落/紫罗） style2=白浅或经典（日间/复古）
+   *   style3=烟翠（海蓝/森绿）；卫星样式走卫星底图不需要槽位。
+   * 绑定的编号不同就改下面三行；留空 key=栅格引擎照常。 */
+  TENCENT_KEY: '',
+  TENCENT_STYLE_SLOTS: { dark: 'style1', light: 'style2', green: 'style3' },
 };

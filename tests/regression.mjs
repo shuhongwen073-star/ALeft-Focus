@@ -273,20 +273,20 @@ ok('脚本顺序 config→amap→app',html.indexOf('config.js')<html.indexOf('am
   &&html.indexOf('amap.js')<html.indexOf('app.js'));
 ok('SW 外壳含 amap.js',/'amap\.js'/.test(sw));
 // MapView 集成：整屏判定/叠加层对齐/建图失败回退
-ok('draw 整屏引擎判定(shouldUse+family)',/FFAmap\.shouldUse\(family,FFAmap\.ready\(\),FFAmap\.configured\(\)\)/.test(app));
-ok('建图失败整屏回退栅格',/建图失败整屏回退栅格/.test(app)&&/this\.amapCtl\.setActive\(false\)/.test(app));
-ok('叠加层坐标经 lngLatToContainer 对齐',/lngLatToContainer/.test(amapJs)&&/this\.amapCtl\.toScreen\(lat,lng\)/.test(app));
+ok('draw 整屏引擎判定(shouldUse+family)',/this\.vecEngine\.shouldUse\(family,this\.vecEngine\.ready\(\),this\.vecEngine\.configured\(\)\)/.test(app));
+ok('建图失败整屏回退栅格',/建图失败整屏回退栅格/.test(app)&&/this\.vecCtl\.setActive\(false\)/.test(app));
+ok('叠加层坐标经 lngLatToContainer 对齐',/lngLatToContainer/.test(amapJs)&&/this\.vecCtl\.toScreen\(lat,lng\)/.test(app));
 ok('矢量模式 canvas 透明叠加+手势归 SDK',/clearRect\(0,0,w,h\)/.test(app)&&/canvas\.style\.pointerEvents = on \? 'none'/.test(amapJs));
 ok('相机同步 rotation/pitch/zoom/center',/setRotation\(rotationDeg/.test(amapJs)
   &&/setPitch\(state\.pitch/.test(amapJs)&&/setZoomAndCenter\(state\.zoom/.test(amapJs));
 ok('锚点偏移 containerToLngLat',/containerToLngLat/.test(amapJs)&&/anchorY - 0\.5/.test(amapJs));
 ok('飞行第三人称俯仰38°',/flightView\.pitch=flight\.viewMode==='chase'\?38\*de:0/.test(app));
-ok('矢量模式不叠自绘地名',/!view\.amapOn&&\(view\.rotated/.test(app));
-ok('四屏挂控制器+开场预加载',/pickerView\.attachAmap/.test(app)&&/extendView\.attachAmap/.test(app)
-  &&/ticketView\.attachAmap/.test(app)&&/flightView\.attachAmap/.test(app)&&/FFAmap\.load\(\)/.test(app));
+ok('矢量模式不叠自绘地名',/!view\.vecOn&&\(view\.rotated/.test(app));
+ok('四屏挂控制器+开场预加载',/pickerView\.attachVector/.test(app)&&/extendView\.attachVector/.test(app)
+  &&/ticketView\.attachVector/.test(app)&&/flightView\.attachVector/.test(app)&&/vecEngine\.load\(\)/.test(app));
 ok('SDK 手势状态回同步 pickerCam/flight',/pickerCam\.zoomDelta=clamp\(z-zoomForRange/.test(app)
   &&/flight\.zoom=flight\.zoomTarget=clamp\(z,5,12\.6\)/.test(app));
-ok('自定义手势矢量模式让路',/if\(pickerView\.amapOn/.test(app)&&/if\(flightView\.amapOn\)return/.test(app));
+ok('自定义手势矢量模式让路',/if\(pickerView\.vecOn/.test(app)&&/if\(flightView\.vecOn\)return/.test(app));
 ok('选机场点选容器像素共用',/pickerTapSelectXY/.test(app)&&/onTap\(x,y\)\{pickerTapSelectXY\(x,y\);\}/.test(app));
 ok('地形开关矢量模式叠建筑层',/setFeatures\(terrain \? \['bg', 'point', 'road', 'building'\]/.test(amapJs));
 ok('host 层在 canvas 下+值机虚化同步',/\.amap-host\{position:absolute;inset:0;z-index:0/.test(readFileSync(join(root,'style.css'),'utf8'))
@@ -295,6 +295,77 @@ ok('开通说明含控制台/Web端JS API/白名单/安全密钥',/console\.amap
   &&/Web端（JS API）/.test(setupAmap)&&/域名白名单/.test(setupAmap)&&/安全密钥/.test(setupAmap));
 new Function(amapJs.replace(/'use strict';/,''));
 ok('amap.js 语法可解析',true);
+
+// ---- 13. 腾讯矢量引擎（v21，优先级 腾讯>高德>栅格 / 无 key 零变化）----
+const tencent=require2(join(root,'tencent.js')); // Node 下只导出纯逻辑
+const tencentJs=readFileSync(join(root,'tencent.js'),'utf8');
+const setupTencent=readFileSync(join(root,'SETUP-TENCENT.md'),'utf8');
+// 样式映射：9 样式全覆盖、三槽位、卫星走底图
+ok('腾讯样式映射覆盖9样式',keys.every(k=>tencent.TENCENT_STYLES[k]));
+ok('腾讯槽位只用 dark/light/green',keys.every(k=>{
+  const st=tencent.styleFor(k);
+  return st.satellite?st.slot===null:['dark','light','green'].includes(st.slot);
+}));
+ok('夜航/夜间=深色槽位 日间=浅色 森绿=绿意',tencent.styleFor('nightflight').slot==='dark'
+  &&tencent.styleFor('night').slot==='dark'&&tencent.styleFor('day').slot==='light'
+  &&tencent.styleFor('forest').slot==='green');
+ok('腾讯卫星样式走卫星底图',tencent.styleFor('satellite').satellite===true
+  &&keys.filter(k=>k!=='satellite').every(k=>tencent.styleFor(k).satellite===false)
+  &&/type: 'satellite', features: \['base', 'road'\]/.test(tencentJs));
+ok('腾讯未知样式回退夜航',tencent.styleFor('nope')===tencent.TENCENT_STYLES.nightflight);
+ok('默认槽位 style1/2/3',tencent.slotId('night',{})==='style1'
+  &&tencent.slotId('day',{})==='style2'&&tencent.slotId('forest',{})==='style3'
+  &&tencent.slotId('satellite',{})===null);
+ok('槽位可由 config 覆盖',tencent.slotId('night',{TENCENT_STYLE_SLOTS:{dark:'style2'}})==='style2');
+// 旋转换算：官方 MapOptions rotation 顺时针为正，与高德同向
+ok('腾讯旋转换算 北向=0 东北45=315 正南=180',tencent.rotationDeg(0)===0
+  &&tencent.rotationDeg(-Math.PI/4)===315&&tencent.rotationDeg(-Math.PI)===180);
+// 配置判定与引擎切换矩阵
+ok('腾讯无 key 未配置',tencent.configured({TENCENT_KEY:''})===false&&tencent.configured({})===false);
+ok('腾讯短 key 未配置',tencent.configured({TENCENT_KEY:'abc'})===false);
+ok('腾讯正常 key 已配置',tencent.configured({TENCENT_KEY:'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY-ZABCD'})===true);
+ok('腾讯引擎矩阵:国内+就绪+有key=矢量',tencent.shouldUse('gaode',true,true)===true);
+ok('腾讯引擎矩阵:海外整屏回退栅格',tencent.shouldUse('esri',true,true)===false);
+ok('腾讯引擎矩阵:无key回退栅格',tencent.shouldUse('gaode',true,false)===false);
+ok('腾讯引擎矩阵:SDK未就绪回退栅格',tencent.shouldUse('gaode',false,true)===false);
+// 加载与回退机制
+ok('腾讯 SDK 官方加载地址',/map\.qq\.com\/api\/gljs\?v=1\.exp&key=/.test(tencentJs));
+ok('腾讯 SDK 加载超时回退',/setTimeout\(\(\) => finish\(false\), 9000\)/.test(tencentJs)
+  &&/loadState = 'failed'/.test(tencentJs));
+ok('config 留 TENCENT_KEY 空位+槽位',/TENCENT_KEY:\s*''/.test(configJs)
+  &&/TENCENT_STYLE_SLOTS/.test(configJs));
+ok('脚本顺序 config→amap→tencent→app',html.indexOf('config.js')<html.indexOf('amap.js')
+  &&html.indexOf('amap.js')<html.indexOf('tencent.js')
+  &&html.indexOf('tencent.js')<html.indexOf('app.js'));
+ok('SW 外壳含 tencent.js 且版本 v21',/'tencent\.js'/.test(sw)&&/VERSION = 'v21'/.test(sw));
+ok('首页版本标记 v21',/· v21</.test(html));
+// 引擎优先级与 MapView 泛化集成
+ok('引擎优先级 腾讯>高德>栅格',/FFTencent\.configured\(\)\)\?FFTencent/.test(app)
+  &&/FFAmap\.configured\(\)\)\?FFAmap:null/.test(app));
+ok('四屏挂选定引擎控制器',/pickerView\.attachVector\(vecEngine/.test(app)
+  &&/extendView\.attachVector\(vecEngine/.test(app)
+  &&/ticketView\.attachVector\(vecEngine/.test(app)
+  &&/flightView\.attachVector\(vecEngine/.test(app));
+ok('叠加层坐标经 projectToContainer 对齐',/projectToContainer\(new global\.TMap\.LatLng\(lat, lng\)\)/.test(tencentJs));
+ok('腾讯相机同步 rotation/pitch/zoom/center/offset',/setRotation\(rotationDeg/.test(tencentJs)
+  &&/setPitch\(Math\.max\(0, Math\.min\(80/.test(tencentJs)
+  &&/setZoom\(state\.zoom\)/.test(tencentJs)
+  &&/setCenter\(new TMap\.LatLng\(state\.center\.lat, state\.center\.lng\)\)/.test(tencentJs)
+  &&/setOffset\(\{ x: 0, y: \(anchorY - 0\.5\) \* h \}\)/.test(tencentJs));
+ok('腾讯 3D 模式+关控件+手势开关',/viewMode: '3D'/.test(tencentJs)
+  &&/showControl: false/.test(tencentJs)
+  &&/draggable: !!hooks\.gestures/.test(tencentJs)
+  &&/doubleClickZoom: !!hooks\.gestures/.test(tencentJs));
+ok('腾讯手势事件+idle 收尾+点选换算像素',/on\('dragstart'/.test(tencentJs)
+  &&/on\('idle', gestureEnd\)/.test(tencentJs)
+  &&/projectToContainer\(e\.latLng\)/.test(tencentJs));
+ok('腾讯地形开关叠 building3d',/terrain\s*\n?\s*\? \['base', 'building3d', 'point', 'label'\]/.test(tencentJs));
+ok('腾讯 host 复用 amap-host 定位虚化',/host\.className = 'amap-host tmap-host'/.test(tencentJs)
+  &&/canvas\.style\.pointerEvents = on \? 'none'/.test(tencentJs));
+ok('腾讯开通说明含控制台/白名单/墨渊绑定/认证提醒',/lbs\.qq\.com\/dev\/console/.test(setupTencent)
+  &&/域名白名单/.test(setupTencent)&&/墨渊/.test(setupTencent)&&/实名/.test(setupTencent));
+new Function(tencentJs.replace(/'use strict';/,''));
+ok('tencent.js 语法可解析',true);
 
 console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
 if(fail){console.log('失败:',fails.join(' | '));process.exit(1);}

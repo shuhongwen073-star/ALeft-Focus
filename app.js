@@ -347,9 +347,9 @@ class MapView{
     this.center={lat:31.2,lng:121.34}; this.zoom=9; this.rotation=0; this.pitch=0;
     this.anchorY=0.5; this.dirty=true; this.onDraw=null; this.styleKey=null; this._tileCb=()=>{this.dirty=true;}; // null=跟随飞行页图层选择
     this.family=null; this.baseFamily=null; this.familyOverride=null; // 整屏单源：override=按出发地定源
-    this.amapCtl=null; this.amapOn=false; // v20 高德矢量引擎（amap.js），无 key 时恒为栅格
+    this.vecCtl=null; this.vecOn=false; this.vecEngine=null; // 矢量引擎（腾讯 tencent.js / 高德 amap.js），无 key 时恒为栅格
   }
-  attachAmap(hooks){ if(window.FFAmap)this.amapCtl=FFAmap.createController(this.cv,hooks); }
+  attachVector(engine,hooks){ this.vecEngine=engine; this.vecCtl=engine.createController(this.cv,hooks); }
   resolveFamily(){ // 整屏单源判定：override(出发地) 或中心滞回；整源网络挂了才整屏切另一家族
     if(!this.familyOverride){
       const {lat,lng}=this.center;
@@ -373,8 +373,8 @@ class MapView{
   }
   /* 世界像素 -> 屏幕坐标（矢量引擎时经 lngLatToContainer 对齐旋转+俯仰） */
   toScreen(lat,lng){
-    if(this.amapOn&&this.amapCtl){
-      const p=this.amapCtl.toScreen(lat,lng);
+    if(this.vecOn&&this.vecCtl){
+      const p=this.vecCtl.toScreen(lat,lng);
       if(p)return p;
     }
     const z=clamp(Math.ceil(this.zoom),3,18), f=2**(this.zoom-z);
@@ -389,14 +389,14 @@ class MapView{
     const {ctx,w,h,dpr}=this;
     const sk=this.styleKey||mapStyle;
     const family=this.resolveFamily(); // 整屏一个图源家族，所有瓦片/父级兜底同源
-    /* v20 矢量引擎：有 key+SDK 就绪+高德覆盖区整屏用 AMap.Map（地名活字永不倒、
-       道路线条干净）；海外/无 key/加载失败整屏回退栅格，绝不混源拼布。
-       canvas 变透明叠加层：航线/飞机/黄牌动画照常，坐标经 lngLatToContainer 对齐。 */
-    const wantAmap=!!(this.amapCtl&&window.FFAmap&&FFAmap.shouldUse(family,FFAmap.ready(),FFAmap.configured()));
-    if(this.amapCtl)this.amapCtl.setActive(wantAmap);
-    this.amapOn=wantAmap;
-    if(this.amapOn){
-      const ok=this.amapCtl.sync({center:this.center,zoom:this.zoom,rotation:this.rotation,
+    /* 矢量引擎（腾讯优先于高德，见文件尾选定）：有 key+SDK 就绪+国内覆盖区整屏用
+       矢量底图（地名活字永不倒、道路线条干净）；海外/无 key/加载失败整屏回退栅格，
+       绝不混源拼布。canvas 变透明叠加层：航线/飞机/黄牌动画照常，坐标经 SDK 投影对齐。 */
+    const wantVec=!!(this.vecCtl&&this.vecEngine&&this.vecEngine.shouldUse(family,this.vecEngine.ready(),this.vecEngine.configured()));
+    if(this.vecCtl)this.vecCtl.setActive(wantVec);
+    this.vecOn=wantVec;
+    if(this.vecOn){
+      const ok=this.vecCtl.sync({center:this.center,zoom:this.zoom,rotation:this.rotation,
         pitch:this.pitch||0,anchorY:this.anchorY,styleKey:sk,terrain:terrainOn});
       if(ok){
         ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -407,7 +407,7 @@ class MapView{
         this.dirty=false;
         return;
       }
-      this.amapOn=false; this.amapCtl.setActive(false); // 建图失败整屏回退栅格，不白屏
+      this.vecOn=false; this.vecCtl.setActive(false); // 建图失败整屏回退栅格，不白屏
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     // 特色样式本质是滤镜变体，底图只用高德/Esri 兜底链（v11 移除 CARTO 水印源）；
@@ -1426,8 +1426,8 @@ function flightLoop(){
     if(flight.follow){
       flightView.center={lat:gpos.lat,lng:gpos.lng};
       flight.panOffset={x:0,y:0};
-    }else if(flightView.amapOn&&flightView.amapCtl){
-      const c=flightView.amapCtl.getCenter(); // 矢量模式用户拖动后以 SDK 相机为准
+    }else if(flightView.vecOn&&flightView.vecCtl){
+      const c=flightView.vecCtl.getCenter(); // 矢量模式用户拖动后以 SDK 相机为准
       if(c)flightView.center=c;
     }else{
       const c=project(gpos.lat,gpos.lng,flight.zoom);
@@ -1455,7 +1455,7 @@ function flightLoop(){
     flightView.rotation=flight.viewMode==='chase'?-rad(brg)*de:0; // 航向朝上
     flightView.onDraw=(ctx,view)=>{
       drawRoute(ctx,view,o,d,prog,null,true);
-      if(!view.amapOn&&(view.rotated||(STYLES[mapStyle]&&STYLES[mapStyle].sat)))drawFlightLabels(ctx,view,o,d); // 无注记底图时自绘正向地名；矢量引擎地名原生正向不叠加
+      if(!view.vecOn&&(view.rotated||(STYLES[mapStyle]&&STYLES[mapStyle].sat)))drawFlightLabels(ctx,view,o,d); // 无注记底图时自绘正向地名；矢量引擎地名原生正向不叠加
       if(prog<0.16)drawAirportChip(ctx,view,o,false); // 出发牌起飞后淡出
       if(prog>0.8)drawAirportChip(ctx,view,d,true); // 目的地牌接近时才出现，不压航线/飞机
       const s=view.toScreen(gpos.lat,gpos.lng);
@@ -1712,13 +1712,13 @@ function screenToWorldDelta(dx,dy,rotation){
 }
 attachMapGestures($('#flight-map'),{
   onPan(dx,dy){
-    if(flightView.amapOn)return; // 矢量模式手势归 SDK 原生，见 attachAmap 钩子
+    if(flightView.vecOn)return; // 矢量模式手势归 SDK 原生，见 attachVector 钩子
     pauseFollow();
     const w=screenToWorldDelta(dx,dy,flightView.rotation);
     flight.panOffset.x+=w.x; flight.panOffset.y+=w.y;
   },
   onPinch(dz,mx,my,mdx,mdy){
-    if(flightView.amapOn)return;
+    if(flightView.vecOn)return;
     pauseFollow();
     const oldZoom=flight.zoom;
     flight.zoom=flight.zoomTarget=clamp(flight.zoom+dz,5,12.6);
@@ -1737,14 +1737,14 @@ function pauseFollow(){
   if(flight.follow){flight.follow=false;$('#btn-refollow').classList.remove('hidden');}
 }
 attachMapGestures($('#picker'),{
-  onInteract(on){if(!pickerView.amapOn)pickerCam.interacting=on;},
+  onInteract(on){if(!pickerView.vecOn)pickerCam.interacting=on;},
   onPan(dx,dy){
-    if(pickerView.amapOn||!pickerCam.center)return; // 矢量模式手势归 SDK 原生
+    if(pickerView.vecOn||!pickerCam.center)return; // 矢量模式手势归 SDK 原生
     const c=project(pickerCam.center.lat,pickerCam.center.lng,pickerCam.zoom);
     pickerCam.center=unproject(c.x-dx,c.y-dy,pickerCam.zoom);
   },
   onPinch(dz,mx,my,mdx,mdy){
-    if(pickerView.amapOn||!pickerCam.center)return;
+    if(pickerView.vecOn||!pickerCam.center)return;
     const oldZoom=pickerCam.zoom;
     pickerCam.zoom=clamp(pickerCam.zoom+dz,3,14);
     pickerCam.zoomDelta=clamp(pickerCam.zoom-zoomForRange(pickerRangeKm),-3,5);
@@ -1755,8 +1755,8 @@ attachMapGestures($('#picker'),{
     const wx=c.x+vx, wy=c.y+vy;
     pickerCam.center=unproject(k*wx-vx-(mdx||0),k*wy-vy-(mdy||0),pickerCam.zoom);
   },
-  onDoubleTap(){if(!pickerView.amapOn){pickerCam.zoomDelta=clamp(pickerCam.zoomDelta+1,-3,5);vibrate(8);}},
-  onTap(x,y){if(!pickerView.amapOn)pickerTapSelect(x,y);}, // 矢量模式点选走 SDK click
+  onDoubleTap(){if(!pickerView.vecOn){pickerCam.zoomDelta=clamp(pickerCam.zoomDelta+1,-3,5);vibrate(8);}},
+  onTap(x,y){if(!pickerView.vecOn)pickerTapSelect(x,y);}, // 矢量模式点选走 SDK click
 },'.picker-bottom,.picker-head,.picker-zoom,.search-box,.search-results');
 $('#btn-picker-zoom-in').addEventListener('click',()=>{pickerCam.zoomDelta=clamp(pickerCam.zoomDelta+0.7,-3,5);});
 $('#btn-picker-zoom-out').addEventListener('click',()=>{pickerCam.zoomDelta=clamp(pickerCam.zoomDelta-0.7,-3,5);});
@@ -2030,33 +2030,36 @@ window.FF_refreshFromStore=function(){
   if(state.screen==='home')renderHome();
   if(state.screen==='archive')renderArchive();
 };
-/* v20 高德矢量引擎：有 key 才挂控制器并在开场动画期预加载 SDK（加载藏进已有等待），
-   无 key 时 amapCtl 恒空、四屏栅格引擎原样运行。手势归 SDK 原生，状态回同步到
-   pickerCam/flight，刻度尺/缩放按钮/回跟随仍走原状态通道。 */
-if(window.FFAmap&&FFAmap.configured()){
-  pickerView.attachAmap({gestures:true,
+/* 矢量引擎选定（v21）：优先级 腾讯 key > 高德 key > 现有栅格。有 key 才挂控制器
+   并在开场动画期预加载 SDK（加载藏进已有等待），无 key 时 vecCtl 恒空、四屏栅格
+   引擎原样运行。手势归 SDK 原生，状态回同步到 pickerCam/flight，刻度尺/缩放按钮/
+   回跟随仍走原状态通道。选定引擎加载失败整屏回退栅格，不再切另一家（不拼布）。 */
+const vecEngine=(window.FFTencent&&FFTencent.configured())?FFTencent
+  :(window.FFAmap&&FFAmap.configured())?FFAmap:null;
+if(vecEngine){
+  pickerView.attachVector(vecEngine,{gestures:true,
     onGestureStart(){pickerCam.interacting=true;},
     onGestureEnd(){
       pickerCam.interacting=false;
-      const c=pickerView.amapCtl.getCenter(); if(c)pickerCam.center=c;
-      const z=pickerView.amapCtl.getZoom();
+      const c=pickerView.vecCtl.getCenter(); if(c)pickerCam.center=c;
+      const z=pickerView.vecCtl.getZoom();
       if(z!=null){pickerCam.zoom=z;pickerCam.zoomDelta=clamp(z-zoomForRange(pickerRangeKm),-3,5);}
     },
     onTap(x,y){pickerTapSelectXY(x,y);}});
-  extendView.attachAmap({gestures:false,
+  extendView.attachVector(vecEngine,{gestures:false,
     onTap(){if(state.screen==='extend')show('seat');}}); // 点任意处跳过延展动画
-  ticketView.attachAmap({gestures:false});
-  flightView.attachAmap({gestures:true,
+  ticketView.attachVector(vecEngine,{gestures:false});
+  flightView.attachVector(vecEngine,{gestures:true,
     onGestureStart(){pauseFollow();},
     onGestureEnd(){
-      const z=flightView.amapCtl.getZoom();
+      const z=flightView.vecCtl.getZoom();
       if(z!=null)flight.zoom=flight.zoomTarget=clamp(z,5,12.6);
     }});
-  FFAmap.onReady(()=>{
+  vecEngine.onReady(()=>{
     [pickerView,extendView,ticketView,flightView].forEach(v=>{v.dirty=true;});
     if(state.screen==='ticket')drawTicketMap(); // 出票页停留时 SDK 到达即换矢量底图
   });
-  FFAmap.load();
+  vecEngine.load();
 }
 syncBadges(false);
 playIntro();
