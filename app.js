@@ -85,7 +85,17 @@ AIRPORTS.forEach(a=>{const g=wgs2gcj(a.lat,a.lng);a.glat=g.lat;a.glng=g.lng;});
 /* ---------- 瓦片引擎：单 canvas + 全局缓存 + 父级兜底 ---------- */
 const TILE=256;
 const tileCache=new Map(); // key -> {img,ok}
-const tileQueue=[]; let tileActive=0; const TILE_CONC=24; // 4域名×6连接拉满
+const tileQueue=[]; let tileActive=0, tileActivePre=0; const TILE_CONC=24; // 4域名×6连接拉满
+/* v15 动画限流闸：出机票动画（飞机划过+打印）期间预取降到最多2条在飞、总并发封顶6，
+   可见/父级瓦片(prio<=1)优先放行；动画结束自动恢复全速。根治打印掉帧：
+   旧版动画期24并发下载+逐瓦片空白检测+进度刷DOM与CSS动画抢主线程。 */
+let animGateUntil=0, animGateTimer=null;
+function animGate(ms){
+  animGateUntil=Math.max(animGateUntil,performance.now()+ms);
+  clearTimeout(animGateTimer);
+  animGateTimer=setTimeout(()=>pumpTiles(),Math.max(0,animGateUntil-performance.now())+30);
+}
+const animGated=()=>performance.now()<animGateUntil;
 let mapStyle='nightflight', terrainOn=false; // 飞行页默认夜航：无注记卫星底图+自绘正向地名，任何航向地名都不倒
 try{localStorage.removeItem('ff_mapStyle');localStorage.removeItem('ff_map_style');}catch(e){} // 清掉旧默认样式缓存键，不让带注记样式冒充默认
 /* 每趟飞行默认强制夜航（地名正向）；飞行中手动切样式只对本趟有效，下一趟回到夜航 */
@@ -155,7 +165,7 @@ function tileChain(family,kind){ // 家族内同源重试，绝不跨家族/跨�
   return kind==='sat'?['esri-imagery','esri-imagery']:['esri-street','esri-street'];
 }
 const tileKind=styleKey=>{const st=STYLES[styleKey||mapStyle];return st&&st.sat?'sat':'std';};
-const tileKey=(z,x,y,styleKey,family)=>`${family||'gaode'}/${tileKind(styleKey)}/${z}/${x}/${y}`; // 键含家族：同坐标高德/Esri 两份互不冒充
+const tileKey=(z,x,y,styleKey,family,kind)=>`${family||'gaode'}/${kind||tileKind(styleKey)}/${z}/${x}/${y}`; // 键含家族+图层：同坐标高德/Esri、注记/无注记互不冒充
 /* 瓦片滤镜预渲染：同一瓦片同一滤镜只算一次，逐帧只 drawImage */
 let filtCount=0;
 function tileImage(e,styleKey,filter){
@@ -180,12 +190,13 @@ function enqueueTile(job){
   tileQueue.splice(i,0,job);
   pumpTiles();
 }
-function requestTile(z,x,y,priority,onload,styleKey,family){
+function requestTile(z,x,y,priority,onload,styleKey,family,kindOverride){
   family=family||tileFamilyForTile(z,x,y);
   const n=2**z; x=((x%n)+n)%n;
   if(y<0||y>=n) return null;
   const prio=priority===true?0:priority===false||priority==null?2:priority; // 0可见 1前方/父级 2走廊 3预热
-  const k=tileKey(z,x,y,styleKey,family);
+  const kind=kindOverride||tileKind(styleKey);
+  const k=tileKey(z,x,y,styleKey,family,kind);
   let e=tileCache.get(k);
   if(e){
     if(e.ok){if(onload)onload();}
@@ -194,7 +205,7 @@ function requestTile(z,x,y,priority,onload,styleKey,family){
       if(e.job&&prio<e.job.prio)e.job.prio=prio;
       if(e.failedAt&&Date.now()-e.failedAt>15000&&!e.job){ // 全链失败不永久死，15秒后重试
         e.failedAt=0;
-        e.job={e,z,x,y,prio,styleKey,family,kind:tileKind(styleKey),chain:tileChain(family,tileKind(styleKey)),stage:0};
+        e.job={e,z,x,y,prio,styleKey,family,kind,chain:tileChain(family,kind),stage:0};
         enqueueTile(e.job);
       }
     }
@@ -204,7 +215,6 @@ function requestTile(z,x,y,priority,onload,styleKey,family){
   e.img.crossOrigin='anonymous'; e.img.decoding='async';
   try{e.img.fetchPriority=prio===0?'high':'low';}catch(err){}
   tileCache.set(k,e);
-  const kind=tileKind(styleKey);
   e.job={e,z,x,y,prio,styleKey,family,kind,chain:tileChain(family,kind),stage:0};
   enqueueTile(e.job);
   return e;
@@ -233,13 +243,20 @@ function tileLooksBlank(img){
   }catch(e){return false;} // 读不了像素就当有图，宁可画也不空白
 }
 function pumpTiles(){
-  while(tileActive<TILE_CONC&&tileQueue.length){
-    const job=tileQueue.shift(); tileActive++;
+  while(tileQueue.length){
+    const gated=animGated();
+    if(tileActive>=(gated?6:TILE_CONC))break; // 动画期总并发封顶6
+    let idx=0;
+    if(gated){ // 动画期预取(prio>=2)最多2条在飞，可见/父级(prio<=1)优先
+      idx=tileQueue.findIndex(j=>j.prio<=1||tileActivePre<2);
+      if(idx<0)break;
+    }
+    const job=tileQueue.splice(idx,1)[0]; tileActive++; if(job.prio>=2)tileActivePre++;
     const srcName=job.chain[job.stage];
     let settled=false;
     const finish=outcome=>{ // 'ok' | 'blank' | 'fail'
       if(settled)return; settled=true; clearTimeout(watchdog);
-      tileActive--;
+      tileActive--; if(job.prio>=2)tileActivePre--;
       if(outcome==='ok'){
         familyResult(job.family,true);
         job.e.ok=true; job.e.src=srcName; job.e.filt=null; job.e.failedAt=0; job.e.job=null;
@@ -267,16 +284,16 @@ function pumpTiles(){
   }
 }
 /* 预取：走廊采样 + 封顶，返回进度回调 */
-function prefetchTiles(list,onProgress,prio,styleKey,family){
+function prefetchTiles(list,onProgress,prio,styleKey,family,kindOverride){
   let done=0;
   const seen=new Set(); const uniq=[];
-  for(const t of list){const fam=family||tileFamilyForTile(t.z,t.x,t.y);const k=tileKey(t.z,t.x,t.y,styleKey,fam);
+  for(const t of list){const fam=family||tileFamilyForTile(t.z,t.x,t.y);const k=tileKey(t.z,t.x,t.y,styleKey,fam,kindOverride);
     if(!seen.has(k)){seen.add(k);uniq.push({t,fam});}}
   if(!uniq.length){onProgress&&onProgress(1);return;}
   uniq.forEach(({t,fam})=>{
-    const e=tileCache.get(tileKey(t.z,t.x,t.y,styleKey,fam));
+    const e=tileCache.get(tileKey(t.z,t.x,t.y,styleKey,fam,kindOverride));
     if(e&&e.ok){done++;onProgress&&onProgress(done/uniq.length);return;}
-    requestTile(t.z,t.x,t.y,prio==null?2:prio,()=>{done++;onProgress&&onProgress(done/uniq.length);},styleKey,fam);
+    requestTile(t.z,t.x,t.y,prio==null?2:prio,()=>{done++;onProgress&&onProgress(done/uniq.length);},styleKey,fam,kindOverride);
   });
 }
 function tilesAround(lat,lng,z,radius){
@@ -352,6 +369,13 @@ class MapView{
     const effKey=sk;
     this.effKey=effKey;
     const family=this.resolveFamily(); // 整屏一个图源家族，所有瓦片/父级兜底同源
+    // v15 根治地名倒置：旋转跟随时带注记瓦片的地名烧在图里随地图转（南向整屏倒字）。
+    // 旋转一律无注记底图（同家族内：高德卫星/Esri影像）+自绘正向标注；
+    // 北向上(rotation≈0)保留注记瓦片。样式滤镜照常套在无注记底图上。
+    const rotNorm=Math.atan2(Math.sin(this.rotation),Math.cos(this.rotation));
+    this.rotated=Math.abs(rotNorm)>0.03;
+    const kind=this.rotated?'sat':tileKind(effKey);
+    this.tileKind=kind;
     const style0=STYLES[effKey]||STYLES.day;
     ctx.fillStyle=style0.bg||'#0b0e13'; ctx.fillRect(0,0,w,h); // 底色贴合样式海洋色，缺图也不出色块
     ctx.imageSmoothingEnabled=true; try{ctx.imageSmoothingQuality='high';}catch(e){}
@@ -381,12 +405,12 @@ class MapView{
       for(let ay=ay0;ay<=ay1;ay++)for(let ax=ax0;ax<=ax1;ax++){
         const n=2**pz, wx=((ax%n)+n)%n;
         if(ay<0||ay>=n)continue;
-        const e=requestTile(pz,wx,ay,1,this._tileCb,effKey,family);
+        const e=requestTile(pz,wx,ay,1,this._tileCb,effKey,family,kind);
         if(e&&e.ok)ctx.drawImage(tileImage(e,effKey,filter),ax*s,ay*s,s+0.6,s+0.6);
       }
     }
     for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++)
-      this.drawTile(z,tx,ty,effKey,filter,family);
+      this.drawTile(z,tx,ty,effKey,filter,family,kind);
     ctx.restore();
     if(sk==='nightflight'){ // 夜航提亮：柔和蓝调罩层，陆地/海岸线不死黑
       const g=ctx.createLinearGradient(0,0,0,h);
@@ -396,10 +420,10 @@ class MapView{
     if(this.onDraw)this.onDraw(ctx,this);
     this.dirty=false;
   }
-  drawTile(z,x,y,effKey,filter,family){
+  drawTile(z,x,y,effKey,filter,family,kind){
     const n=2**z, wx=((x%n)+n)%n;
     if(y<0||y>=n)return true;
-    const e=requestTile(z,wx,y,true,this._tileCb,effKey||this.styleKey,family||this.family);
+    const e=requestTile(z,wx,y,true,this._tileCb,effKey||this.styleKey,family||this.family,kind);
     if(e&&e.ok){this.ctx.drawImage(tileImage(e,effKey||this.styleKey,filter),x*TILE,y*TILE,TILE+0.6,TILE+0.6);return true;}
     return false;
   }
@@ -462,25 +486,67 @@ function drawAirportChip(ctx,view,a,highlight){
   ctx.restore();
   return s;
 }
-/* 自绘正向地名：沿途机场城市名永远正着可读（底图无注记，不随航向倒置） */
+/* 自绘正向地名（v15）：旋转跟随底图无注记，地名在屏幕坐标正向绘制，永不倒置。
+   城市级来自机场库；区县级为主要城市核心区（坐标近似，标注用途足够）。 */
+const PLACE_LABELS=[
+ // 上海
+ ['黄浦',31.231,121.470],['徐汇',31.188,121.437],['长宁',31.220,121.424],['静安',31.229,121.448],
+ ['普陀',31.249,121.396],['虹口',31.265,121.505],['杨浦',31.259,121.526],['浦东新区',31.221,121.544],
+ ['闵行',31.112,121.382],['宝山',31.405,121.490],['嘉定',31.375,121.265],['松江',31.032,121.228],
+ ['青浦',31.151,121.124],['奉贤',30.918,121.474],['金山',30.742,121.342],['崇明',31.626,121.398],
+ // 北京
+ ['东城',39.928,116.417],['西城',39.912,116.366],['朝阳',39.921,116.486],['海淀',39.960,116.298],
+ ['丰台',39.858,116.287],['石景山',39.906,116.223],['通州',39.910,116.657],['大兴',39.728,116.341],
+ ['昌平',40.220,116.231],['顺义',40.128,116.654],
+ // 广州 / 深圳
+ ['越秀',23.129,113.266],['天河',23.125,113.361],['海珠',23.083,113.317],['白云',23.162,113.273],
+ ['番禺',22.938,113.384],['黄埔',23.106,113.459],
+ ['福田',22.541,114.055],['罗湖',22.548,114.132],['南山',22.533,113.930],['宝安',22.554,113.884],
+ ['龙岗',22.720,114.247],['龙华',22.657,114.030],
+ // 成都 / 重庆 / 天津
+ ['锦江',30.656,104.083],['青羊',30.677,104.062],['武侯',30.642,104.043],['成华',30.660,104.103],
+ ['金牛',30.692,104.043],['高新',30.572,104.064],
+ ['渝中',29.557,106.569],['江北',29.606,106.575],['南岸',29.523,106.564],['沙坪坝',29.541,106.455],
+ ['九龙坡',29.502,106.511],
+ ['和平',39.118,117.195],['河西',39.113,117.217],['南开',39.139,117.155],['滨海新区',39.032,117.704],
+ // 杭州 / 南京 / 武汉 / 西安 / 阜阳
+ ['上城',30.246,120.169],['西湖',30.259,120.130],['拱墅',30.320,120.142],['滨江',30.208,120.211],
+ ['萧山',30.163,120.264],['余杭',30.418,120.299],
+ ['玄武',32.050,118.797],['鼓楼',32.066,118.769],['建邺',32.006,118.732],['江宁',31.953,118.840],
+ ['武昌',30.554,114.316],['汉口',30.595,114.270],['汉阳',30.554,114.218],['洪山',30.501,114.343],
+ ['碑林',34.251,108.947],['雁塔',34.213,108.948],['未央',34.308,108.946],['长安',34.158,108.907],
+ ['颍州',32.862,115.807],['颍东',32.882,115.887],['颍泉',32.933,115.812],
+].map(([name,lat,lng])=>{const g=wgs2gcj(lat,lng);return{name,glat:g.lat,glng:g.lng};});
 function drawFlightLabels(ctx,view,o,d){
   ctx.save();
-  ctx.font='700 13px -apple-system,"PingFang SC",sans-serif';
   ctx.textAlign='left'; ctx.textBaseline='middle';
   const drawn=[];
-  const sorted=AIRPORTS.slice().sort((a,b)=>a.tier-b.tier);
-  for(const a of sorted){
-    if(a.code===o.code||a.code===d.code)continue;
-    const s=view.toScreen(a.glat,a.glng);
-    if(s.x<8||s.x>view.w-70||s.y<54||s.y>view.h-170)continue;
-    if(drawn.some(p=>Math.hypot(p.x-s.x,p.y-s.y)<(view.zoom>11?58:86)))continue;
+  const place=(s,lab,big)=>{
+    if(s.x<8||s.x>view.w-76||s.y<54||s.y>view.h-170)return false;
+    const gap=big?(view.zoom>11?72:96):58;
+    if(drawn.some(p=>Math.hypot(p.x-s.x,p.y-s.y)<gap))return false;
     drawn.push(s);
-    ctx.beginPath();ctx.arc(s.x,s.y,3,0,Math.PI*2);
-    ctx.fillStyle='rgba(255,255,255,.9)';ctx.fill();
+    ctx.font=big?'800 14px -apple-system,"PingFang SC",sans-serif':'700 12px -apple-system,"PingFang SC",sans-serif';
+    ctx.beginPath();ctx.arc(s.x,s.y,big?3.2:2.4,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,.92)';ctx.fill();
     ctx.lineWidth=3.5;ctx.strokeStyle='rgba(5,10,16,.72)';
-    const lab=view.zoom>11.5?a.city+' · '+a.name:a.city;ctx.strokeText(lab,s.x+8,s.y);
-    ctx.fillStyle='#ffffff';ctx.fillText(lab,s.x+8,s.y);
-    if(drawn.length>=14)break;
+    ctx.strokeText(lab,s.x+8,s.y);
+    ctx.fillStyle=big?'#ffffff':'rgba(240,246,252,.94)';ctx.fillText(lab,s.x+8,s.y);
+    return true;
+  };
+  // 城市级（机场库，tier1 优先，同城只标一次）
+  const seenCity=new Set([o.city,d.city]);
+  for(const a of AIRPORTS.slice().sort((x,y)=>x.tier-y.tier)){
+    if(seenCity.has(a.city))continue;
+    if(place(view.toScreen(a.glat,a.glng),a.city,true))seenCity.add(a.city);
+    if(drawn.length>=12)break;
+  }
+  // 区县级（放大到城区比例才出，避免低 zoom 挤成一团）
+  if(view.zoom>=10.1){
+    for(const pl of PLACE_LABELS){
+      place(view.toScreen(pl.glat,pl.glng),pl.name,false);
+      if(drawn.length>=22)break;
+    }
   }
   ctx.restore();
 }
@@ -564,7 +630,7 @@ function playIntro(){
   const warm=[...tilesAround(o.glat,o.glng,9,1),...tilesAround(o.glat,o.glng,10,1),
               ...tilesAround(o.glat,o.glng,11,1),...tilesAround(o.glat,o.glng,8,1)];
   let warmPct=0;
-  prefetchTiles(warm,p=>{warmPct=p;$('#intro-map-pct').textContent=`MAP ${Math.round(p*100)}% · TAP TO SKIP`;},3,'night',familyForPoint(o.glat,o.glng));
+  prefetchTiles(warm,p=>{warmPct=p;const pct=Math.round(p*100);if(pct!==warm._pct){warm._pct=pct;$('#intro-map-pct').textContent=`MAP ${pct}% · TAP TO SKIP`;}},3,'night',familyForPoint(o.glat,o.glng));
   // 第二批（高清层）等结尾画面播完、浏览器空闲时再下，不与动画抢帧
   const warm2=()=>prefetchTiles([...tilesAround(o.glat,o.glng,12,1),...tilesAround(o.glat,o.glng,11,2)],null,3,mapStyle,familyForPoint(o.glat,o.glng));
   if(window.requestIdleCallback)setTimeout(()=>requestIdleCallback(warm2,{timeout:2500}),3600);
@@ -966,14 +1032,21 @@ const extendView=new MapView($('#extend-map')); extendView.styleKey='night';
 let corridorPct=0, corridorKey='';
 function startCorridorPrefetch(o,d){
   const key=o.code+'>'+d.code;
+  let paintQueued=false,lastPaint=0;
   const paint=p=>{corridorPct=p;
+    const now=performance.now();
+    if(p<1&&now-lastPaint<140){ // 节流：逐瓦片刷 DOM 是打印掉帧元凶之一
+      if(!paintQueued){paintQueued=true;setTimeout(()=>{paintQueued=false;paint(corridorPct);},150);}
+      return;
+    }
+    lastPaint=now;
     ['#ex-progress','#seat-preload','#ticket-preload'].forEach(sel=>{
-      const el=$(sel); if(el){el.style.width=(p*100)+'%';const bar=el.closest('.preload-bar,.progress-line'); if(bar)bar.style.opacity=p>=1?'0':'1';}});
+      const el=$(sel); if(el){el.style.transform=`scaleX(${p})`;const bar=el.closest('.preload-bar,.progress-line'); if(bar)bar.style.opacity=p>=1?'0':'1';}});
     const hint=$('#ex-hint');
     if(hint)hint.textContent=p>=1?'航线地图已就绪':`航线地图准备中 ${Math.round(p*100)}%`;};
   if(key===corridorKey){paint(corridorPct);return;} // 同航线不重复下载、不重置进度
   corridorKey=key; corridorPct=0; paint(0);
-  prefetchTiles(corridorTiles(o,d,[13,12,11]),paint,2,mapStyle);
+  prefetchTiles(corridorTiles(o,d,[13,12,11]),paint,2,mapStyle,null,'sat'); // 飞行跟随是无注记底图，预取对齐 sat
 }
 $('#btn-start-flight').addEventListener('click',()=>{
   if(!state.dest){toast('先选一个目的地机场');return;}
@@ -1079,9 +1152,10 @@ $('#btn-seat-next').addEventListener('click',()=>{
   if(seatConfirming||!state.dest)return;
   seatConfirming=true; vibrate(18);
   const o=origin(), d=state.dest;
+  animGate(520+1900+160); // 飞机划过+打印全程预取限流，动画结束自动恢复全速
   startCorridorPrefetch(o,d); // 飞机划过+打印期间预取整段航线（同航线不重复下载）
   const fz=Math.round(followZoomForRoute(haversine(o,d)));
-  prefetchTiles([...tilesAround(o.glat,o.glng,fz,1),...tilesAround(o.glat,o.glng,fz-1,1)],null,2,mapStyle,familyForPoint(o.glat,o.glng));
+  prefetchTiles([...tilesAround(o.glat,o.glng,fz,1),...tilesAround(o.glat,o.glng,fz-1,1)],null,2,mapStyle,familyForPoint(o.glat,o.glng),'sat');
   renderTicket(); show('ticket');
   const ticketEl=$('#ticket');
   ticketEl.classList.remove('printing','flyover');
@@ -1101,9 +1175,13 @@ $('#btn-seat-next').addEventListener('click',()=>{
 
 /* ---------- 登机牌：地图航线 + 黑卡升起 + 值机撕票 ---------- */
 const ticketView=new MapView($('#ticket-map')); ticketView.styleKey='night';
-let ticketDrawUntil=0;
+let ticketDrawUntil=0, ticketMapDrawn=false;
 function drawTicketMap(){
   if(state.screen!=='ticket')return;
+  if(animGated()&&ticketMapDrawn){ // 打印动画期冻结背景地图，不与机票动画抢帧
+    setTimeout(()=>requestAnimationFrame(drawTicketMap),Math.max(40,animGateUntil-performance.now()+40));
+    return;
+  }
   const o=origin(), d=state.dest; if(!d)return;
   ticketView.resize(); ticketView.rotation=0; ticketView.anchorY=0.34;
   ticketView.familyOverride=familyForPoint(o.glat,o.glng);
@@ -1114,7 +1192,7 @@ function drawTicketMap(){
     drawAirportChip(ctx,view,o,false);
     drawAirportChip(ctx,view,d,true);
   };
-  ticketView.draw();
+  ticketView.draw(); ticketMapDrawn=true;
   if(performance.now()<ticketDrawUntil||ticketView.dirty)
     setTimeout(()=>requestAnimationFrame(drawTicketMap),120);
 }
@@ -1145,7 +1223,7 @@ function renderTicket(){
   $('#tear-hint').classList.add('hidden'); // 打印完成后再露出撕票提示
   $('#focus-row').classList.add('hidden');
   $('#btn-boarding').classList.add('hidden');
-  ticketDrawUntil=performance.now()+6000;
+  ticketDrawUntil=performance.now()+6000; ticketMapDrawn=false;
   requestAnimationFrame(drawTicketMap);
 }
 /* 值机：只能靠用户真实手指滑动撕票（无点按自动撕）——条码段撕下飘走，背景地图虚化变暗，
@@ -1288,7 +1366,8 @@ function flightLoop(){
     const ap=gcPoint(o,d,clamp(prog+0.06,0,1)), ag=wgs2gcj(ap.lat,ap.lng);
     const fz=Math.round(flight.zoomTarget)+1;
     prefetchTiles([...tilesAround(ag.lat,ag.lng,fz,1),...tilesAround(ag.lat,ag.lng,fz-1,1),
-                   ...tilesAround(d.glat,d.glng,fz,1)],null,1,mapStyle);}
+                   ...tilesAround(d.glat,d.glng,fz,1)],null,1,mapStyle,null,
+                   flight.viewMode==='chase'?'sat':tileKind(mapStyle));}
   if(flight.viewMode==='3d'){
     $('#flight-3d').classList.remove('hidden');
     drawPseudo3D(prog);
@@ -1324,7 +1403,7 @@ function flightLoop(){
     flightView.rotation=flight.viewMode==='chase'?-rad(brg)*de:0; // 航向朝上
     flightView.onDraw=(ctx,view)=>{
       drawRoute(ctx,view,o,d,prog,null,true);
-      if((STYLES[mapStyle]&&STYLES[mapStyle].sat)||flight.viewMode==='chase')drawFlightLabels(ctx,view,o,d); // 无注记底图/旋转追随时自绘正向地名
+      if(view.rotated||(STYLES[mapStyle]&&STYLES[mapStyle].sat))drawFlightLabels(ctx,view,o,d); // 无注记底图时自绘正向地名
       if(prog<0.16)drawAirportChip(ctx,view,o,false); // 出发牌起飞后淡出
       if(prog>0.8)drawAirportChip(ctx,view,d,true); // 目的地牌接近时才出现，不压航线/飞机
       const s=view.toScreen(gpos.lat,gpos.lng);
