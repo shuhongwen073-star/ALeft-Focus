@@ -1,0 +1,156 @@
+// 专注飞行全量回归套件：node tests/regression.mjs（全部 PASS 才推送）
+// 覆盖历史问题：拼布/色块/夜间失效/打印掉帧/地名倒置/图层不对应/黄牌/撕票/备降/当前机场/勋章/出发任选
+import {readFileSync} from 'node:fs';
+import {dirname,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+const app=readFileSync(join(root,'app.js'),'utf8');
+const html=readFileSync(join(root,'index.html'),'utf8');
+const sw=readFileSync(join(root,'sw.js'),'utf8');
+let pass=0,fail=0; const fails=[];
+function ok(name,cond,extra=''){ if(cond){pass++;console.log('PASS',name);} else {fail++;fails.push(name);console.log('FAIL',name,extra);} }
+const slice=(a,b)=>{const i=app.indexOf(a),j=app.indexOf(b,i); if(i<0||j<0)throw new Error('slice missing '+a); return app.slice(i,j);};
+
+// ---- 抽取纯逻辑（与线上同一份代码，不复制）----
+const env={};
+new Function('env',`
+  let mapStyle='nightflight';
+  ${slice('const STYLES={','/* ---------- 图源兜底链')}
+  ${slice('function pointInGaode','/* 瓦片滤镜预渲染')}
+  ${slice('const BADGES=[','function badgeSVG')}
+  env.STYLES=STYLES; env.styleRender=styleRender; env.pointInGaode=pointInGaode;
+  env.familyForPoint=familyForPoint; env.tileChain=tileChain; env.tileKind=tileKind;
+  env.tileKey=tileKey; env.BADGES=BADGES;
+`)(env);
+const {STYLES,styleRender}=env;
+
+// ---- CSS filter 像素模拟（标准矩阵）----
+function applyFilter(px,filter){
+  if(!filter||filter==='none')return px.slice();
+  let [r,g,b]=px.map(v=>v/255);
+  for(const m of filter.matchAll(/([\w-]+)\((-?[\d.]+)(deg)?\)/g)){
+    const name=m[1],v=parseFloat(m[2]);
+    if(name==='sepia'){const sr=.393*r+.769*g+.189*b,sg=.349*r+.686*g+.168*b,sb=.272*r+.534*g+.131*b;
+      r+=(sr-r)*v;g+=(sg-g)*v;b+=(sb-b)*v;}
+    else if(name==='hue-rotate'){const a=v*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      const M=[[.213+.787*c-.213*s,.715-.715*c-.715*s,.072-.072*c+.928*s],
+               [.213-.213*c+.143*s,.715+.285*c+.140*s,.072-.072*c-.283*s],
+               [.213-.213*c-.787*s,.715-.715*c+.715*s,.072+.928*c+.072*s]];
+      [r,g,b]=M.map(row=>row[0]*r+row[1]*g+row[2]*b);}
+    else if(name==='saturate'){const M=[[.213+.787*v,.715-.715*v,.072-.072*v],
+      [.213-.213*v,.715+.285*v,.072-.072*v],[.213-.213*v,.715-.715*v,.072+.928*v]];
+      [r,g,b]=M.map(row=>row[0]*r+row[1]*g+row[2]*b);}
+    else if(name==='brightness'){r*=v;g*=v;b*=v;}
+    else if(name==='contrast'){r=(r-.5)*v+.5;g=(g-.5)*v+.5;b=(b-.5)*v+.5;}
+    else if(name==='invert'){r+=(1-2*r)*v;g+=(1-2*g)*v;b+=(1-2*b)*v;}
+    else throw new Error('unknown filter '+name);
+  }
+  return [r,g,b].map(v=>Math.round(Math.max(0,Math.min(255,v*255))));
+}
+const lum=p=>(p[0]+p[1]+p[2])/3;
+const SAT={gray:[110,108,100],green:[70,95,60],water:[50,80,95]};
+const STD={land:[242,239,228],green:[190,220,190],water:[170,205,235]};
+
+// ---- 1. 图层矩阵：9样式 × 旋转/北向上 × 高德/Esri ----
+const keys=Object.keys(STYLES);
+ok('样式共9种',keys.length===9,keys.join(','));
+let matrix=0,matrixOk=0;
+for(const k of keys)for(const rot of [true,false])for(const fam of ['gaode','esri']){
+  matrix++;
+  const r=styleRender(k,rot,false);
+  const chain=env.tileChain(fam,r.kind);
+  const kindOk=rot?r.kind==='sat':(r.kind===(STYLES[k].sat?'sat':'std'));
+  const chainOk=chain.every(s=>s.startsWith(fam+'-'))&&new Set(chain).size===1; // 整屏单源同图层
+  const recipeOk=r.filter===(r.kind==='sat'?STYLES[k].filterSat:STYLES[k].filter);
+  if(kindOk&&chainOk&&recipeOk&&r.bg)matrixOk++;
+  else console.log('  matrix fail',k,rot,fam,r,chain);
+}
+ok(`图层矩阵 9×2×2=${matrix} 全对`,matrixOk===matrix,`${matrixOk}/${matrix}`);
+ok('地形开关只叠加不改色相',styleRender('violet',true,true).filter===STYLES.violet.filterSat+' contrast(1.18) saturate(1.25)');
+ok('卫星样式双底图均无滤镜(原始影像)',STYLES.satellite.filter==='none'&&STYLES.satellite.filterSat==='none');
+
+// ---- 2. 每样式在两种底图上真实可见色调（像素级）----
+const tint={
+  violet:{sat:p=>p[2]>p[0]&&p[0]>p[1]&&p[2]-p[1]>=25, std:p=>p[2]>=p[0]&&p[2]-p[1]>=10, satPx:SAT.gray,stdPx:STD.land},
+  ocean:{sat:p=>p[2]>p[1]&&p[1]>p[0]&&p[2]-p[0]>=30, std:p=>p[2]>=p[1]&&p[2]-p[0]>=10, satPx:SAT.gray,stdPx:STD.land},
+  forest:{sat:p=>p[1]>p[0]&&p[1]>p[2]&&p[1]-p[2]>=20, std:p=>p[1]>=p[0]&&p[1]>=p[2], satPx:SAT.gray,stdPx:STD.land},
+  sunset:{sat:p=>p[0]>p[1]&&p[1]>p[2]&&p[0]-p[2]>=45, std:p=>p[0]>=p[1]&&p[0]-p[2]>=25, satPx:SAT.gray,stdPx:STD.land},
+  retro:{sat:p=>p[0]>p[1]&&p[1]>p[2]&&p[0]-p[2]>=20, std:p=>p[0]>=p[1]&&p[1]>p[2], satPx:SAT.gray,stdPx:STD.land},
+  night:{sat:p=>lum(p)<60, std:p=>lum(p)<60, satPx:SAT.gray,stdPx:STD.land},
+  day:{sat:p=>lum(p)>lum(SAT.gray)+15, std:p=>lum(p)>200, satPx:SAT.gray,stdPx:STD.land},
+  nightflight:{sat:p=>lum(p)<lum(SAT.gray)&&lum(p)>70, std:p=>lum(p)<lum(STD.land), satPx:SAT.gray,stdPx:STD.land},
+};
+for(const [k,t] of Object.entries(tint)){
+  const ps=applyFilter(t.satPx,STYLES[k].filterSat), pd=applyFilter(t.stdPx,STYLES[k].filter);
+  ok(`${STYLES[k].label} 卫星底图色调`,t.sat(ps),JSON.stringify(ps));
+  ok(`${STYLES[k].label} 注记底图色调`,t.std(pd),JSON.stringify(pd));
+}
+// 旧紫罗配方在卫星灰上≈无变化（根因留档，防回退到纯 hue-rotate）
+const oldViolet=applyFilter(SAT.gray,'hue-rotate(72deg) saturate(1.15)');
+ok('根因留档:旧紫罗对卫星灰近乎无色',Math.abs(oldViolet[2]-oldViolet[1])<10,JSON.stringify(oldViolet));
+
+// ---- 3. 整屏单源 / 拼布 / 色块 ----
+ok('家族判定 上海=高德',env.familyForPoint(31.2,121.34)==='gaode');
+ok('家族判定 台北=高德',env.familyForPoint(25.08,121.23)==='gaode');
+ok('家族判定 济州=Esri',env.familyForPoint(33.51,126.49)==='esri');
+ok('家族判定 福冈=Esri',env.familyForPoint(33.59,130.45)==='esri');
+ok('家族判定 巴黎=Esri',env.familyForPoint(48.85,2.35)==='esri');
+ok('滞回外圈 海上保持高德',env.pointInGaode(30,124,true)===true&&env.pointInGaode(30,124,false)===false);
+ok('瓦片键含家族+图层',env.tileKey(10,1,2,'violet','gaode','sat')!==env.tileKey(10,1,2,'violet','esri','sat')
+  &&env.tileKey(10,1,2,'violet','gaode','sat')!==env.tileKey(10,1,2,'violet','gaode','std'));
+ok('绘制整屏单 family 传入瓦片+父级',/requestTile\(pz,wx,ay,1,this\._tileCb,effKey,family,kind\)/.test(app)
+  &&/this\.drawTile\(z,tx,ty,effKey,filter,family,kind\)/.test(app));
+ok('父级兜底同源同滤镜整层先铺',/for\(let pz=Math\.max\(3,z-4\);pz<z;pz\+\+\)/.test(app)
+  &&/tileImage\(e,effKey,filter\)/.test(app));
+ok('无 CARTO 水印源',!/cartocdn|basemaps\.com/i.test(app));
+ok('坏图/占位灰图检测在',/tileLooksBlank/.test(app)&&/meanSat<3&&mean>185&&mean<222/.test(app));
+ok('滤镜永不因缓存量跳过(v14根因)',!/if\(tileCache\.size>1200\)/.test(app)&&/filtCount>600/.test(app));
+ok('滤镜预渲染键含样式+滤镜串',/const k=\(styleKey\|\|''\)\+'\|'\+f/.test(app));
+
+// ---- 4. 打印动画限流闸 / 预取恢复 ----
+ok('动画限流闸调用(划过+打印全程)',/animGate\(520\+1900\+160\)/.test(app));
+ok('动画期总并发封顶6',/tileActive>=\(gated\?6:TILE_CONC\)/.test(app));
+ok('动画期预取最多2在飞',/j\.prio<=1\|\|tileActivePre<2/.test(app));
+ok('闸过期自动恢复泵',/animGateTimer=setTimeout\(\(\)=>pumpTiles\(\)/.test(app)&&/const TILE_CONC=24/.test(app));
+ok('进度条 transform 不触发布局',/style\.transform=`scaleX/.test(app));
+
+// ---- 5. 地名正向 / 北向上注记 ----
+ok('旋转强制 sat 无注记(styleRender)',keys.every(k=>styleRender(k,true,false).kind==='sat'));
+ok('北向上带注记样式保留 std',keys.filter(k=>!STYLES[k].sat).every(k=>styleRender(k,false,false).kind==='std'));
+const labels=slice('function drawFlightLabels','/* 速度感');
+ok('自绘标注零 rotate(永不倒)',!/ctx\.rotate/.test(labels)&&/fillText\(lab/.test(labels));
+ok('区县级标注在',/PLACE_LABELS/.test(app)&&/view\.zoom>=10\.1/.test(labels));
+
+// ---- 6. 黄牌锚定 / 选机场 ----
+const markers=slice('function drawPickerMarkers','function pickerTapSelect');
+ok('黄牌锚定真实坐标(toScreen+牌尖)',/view\.toScreen\(a\.glat,a\.glng\)/.test(markers)&&/ctx\.lineTo\(s\.x,s\.y-1\)/.test(markers));
+ok('黄牌无螺旋错位',!/spiral|螺旋/.test(markers));
+ok('选机场计数牌在',/圈内/.test(app));
+
+// ---- 7. 撕票纯手势 ----
+ok('无点按值机按钮',!/id="btn-checkin"|值机<\/button>/.test(html));
+ok('撕票 pointer 手势+阈值弹回',/initTearGesture/.test(app)&&/THRESHOLD/.test(app)&&/弹回原位/.test(app));
+ok('打印动画在(飞机划过+逐段吐票)',/animGate\(520\+1900\+160\)/.test(app)&&/tear-hint/.test(html));
+
+// ---- 8. 备降在功能面板 / 当前机场规则 ----
+ok('备降按钮在四宫格面板',/id="grid-panel"[\s\S]*?id="btn-divert"/.test(html));
+ok('备降二次确认',/id="divert-confirm"/.test(html));
+const finish=slice('function finishFlight','function attachMapGestures');
+ok('正常落地更新当前机场',/if\(arrived\)\{[\s\S]*?state\.current=d\.code/.test(finish));
+ok('备降不算到达不更新',/备降不算到达/.test(finish)&&!/else\{[^}]*state\.current=/.test(finish));
+
+// ---- 9. 勋章 / 出发机场任选 / 机场库 ----
+ok('勋章20枚',env.BADGES.length===20,String(env.BADGES.length));
+ok('出发机场搜索覆盖全部293',/searchAirports\(q,293\)/.test(app));
+const win={}; new Function('window',readFileSync(join(root,'airports.js'),'utf8'))(win);
+ok('机场库293个',win.AIRPORTS.length===293,String(win.AIRPORTS.length));
+ok('含国外出发机场',win.AIRPORTS.some(a=>a.code==='CDG')&&win.AIRPORTS.some(a=>a.code==='CJU'));
+ok('联飞占位不如实假装',/联飞|GROUP FLIGHT/.test(app+html));
+
+// ---- 10. SW / 语法 ----
+ok('SW 版本已递增',/const VERSION = 'v1[6-9]'/.test(sw),sw.match(/VERSION = '[^']+'/)?.[0]);
+new Function(app.replace(/'use strict';/,'')); // 仅解析不执行
+ok('app.js 语法可解析',true);
+
+console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
+if(fail){console.log('失败:',fails.join(' | '));process.exit(1);}

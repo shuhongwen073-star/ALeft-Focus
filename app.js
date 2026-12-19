@@ -104,17 +104,31 @@ function resetFlightStyle(){
   $$('.layer-item').forEach(el=>el.classList.toggle('on',el.dataset.style===mapStyle));
   flightView.dirty=true;
 }
+/* v16 根治「图层与地图不对应」：旧滤镜只按浅色注记图调，v15 旋转强制卫星底图后
+   同一滤镜套卫星图几乎无色（紫罗 hue-rotate 对灰色城市影像≈没变；夜间 invert
+   套暗卫星图反而变浅灰）。每种样式双配方：filter=注记图，filterSat=卫星图
+   （sepia 先注入色度再 hue-rotate 到目标色相，灰影像也染得上）。
+   bg/bgSat 同理分开，加载期底色与最终色调一致。回归见 tests/regression.mjs。 */
 const STYLES={
-  nightflight:{label:'夜航·地名正向', filter:'brightness(1.06) contrast(1.1) saturate(1.02)', sat:true, sw:'linear-gradient(135deg,#0d1622,#2c4a63)', bg:'#16222e'},
-  day:      {label:'日间', filter:'none', labels:true, sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)', bg:'#d9e2d4'},
-  night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.94) contrast(1.12)', labels:true, sw:'linear-gradient(135deg,#101a2a,#274b63)', bg:'#101c28'},
-  satellite:{label:'卫星', filter:'none', sat:true, sw:'linear-gradient(135deg,#2c4a2e,#7a9a5b)', bg:'#1a2420'},
-  retro:    {label:'复古', filter:'sepia(0.65) saturate(0.75) contrast(0.95) brightness(1.03)', labels:true, sw:'linear-gradient(135deg,#e8d9b8,#c9a86a)', bg:'#e3d5b8'},
-  ocean:    {label:'海蓝', filter:'hue-rotate(28deg) saturate(1.25)', labels:true, sw:'linear-gradient(135deg,#bfe0f2,#5b93b8)', bg:'#bcd9ea'},
-  forest:   {label:'森绿', filter:'hue-rotate(-18deg) saturate(1.35)', labels:true, sw:'linear-gradient(135deg,#cdeac8,#3d8b4f)', bg:'#cfe6cc'},
-  sunset:   {label:'日落', filter:'sepia(0.4) hue-rotate(-22deg) saturate(1.5) brightness(1.02)', labels:true, sw:'linear-gradient(135deg,#f6c48d,#e07a4a)', bg:'#f2cf9f'},
-  violet:   {label:'紫罗', filter:'hue-rotate(72deg) saturate(1.15)', labels:true, sw:'linear-gradient(135deg,#d9c8f2,#7a5ba6)', bg:'#d8c9ee'},
+  nightflight:{label:'夜航·地名正向', filter:'brightness(0.94) contrast(1.12) saturate(1.05)', filterSat:'brightness(0.94) contrast(1.12) saturate(1.05)', sat:true, sw:'linear-gradient(135deg,#0d1622,#2c4a63)', bg:'#16222e', bgSat:'#16222e'},
+  day:      {label:'日间', filter:'none', filterSat:'brightness(1.28) saturate(0.45) contrast(0.9)', labels:true, sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)', bg:'#d9e2d4', bgSat:'#8b948c'},
+  night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.94) contrast(1.12)', filterSat:'brightness(0.52) saturate(0.55) contrast(1.18) hue-rotate(12deg)', labels:true, sw:'linear-gradient(135deg,#101a2a,#274b63)', bg:'#101c28', bgSat:'#0d141c'},
+  satellite:{label:'卫星', filter:'none', filterSat:'none', sat:true, sw:'linear-gradient(135deg,#2c4a2e,#7a9a5b)', bg:'#1a2420', bgSat:'#1a2420'},
+  retro:    {label:'复古', filter:'sepia(0.65) saturate(0.75) contrast(0.95) brightness(1.03)', filterSat:'sepia(0.85) saturate(0.9) contrast(0.95) brightness(1.05)', labels:true, sw:'linear-gradient(135deg,#e8d9b8,#c9a86a)', bg:'#e3d5b8', bgSat:'#6b5f4a'},
+  ocean:    {label:'海蓝', filter:'sepia(0.22) hue-rotate(168deg) saturate(1.35)', filterSat:'sepia(0.55) hue-rotate(175deg) saturate(1.6)', labels:true, sw:'linear-gradient(135deg,#bfe0f2,#5b93b8)', bg:'#bcd9ea', bgSat:'#33566e'},
+  forest:   {label:'森绿', filter:'sepia(0.18) hue-rotate(48deg) saturate(1.4)', filterSat:'sepia(0.5) hue-rotate(55deg) saturate(1.6)', labels:true, sw:'linear-gradient(135deg,#cdeac8,#3d8b4f)', bg:'#cfe6cc', bgSat:'#2e4a34'},
+  sunset:   {label:'日落', filter:'sepia(0.4) hue-rotate(-22deg) saturate(1.5) brightness(1.02)', filterSat:'sepia(0.75) hue-rotate(-28deg) saturate(1.9) brightness(1.03)', labels:true, sw:'linear-gradient(135deg,#f6c48d,#e07a4a)', bg:'#f2cf9f', bgSat:'#6e4a33'},
+  violet:   {label:'紫罗', filter:'sepia(0.28) hue-rotate(228deg) saturate(1.35) brightness(0.98)', filterSat:'sepia(0.7) hue-rotate(235deg) saturate(1.7) brightness(0.98)', labels:true, sw:'linear-gradient(135deg,#d9c8f2,#7a5ba6)', bg:'#d8c9ee', bgSat:'#453a5e'},
 };
+/* 样式×模式渲染决策（纯函数，回归矩阵直接测它）：旋转跟随一律无注记 sat 底图
+   +filterSat 配方；北向上按样式自身图层。地形开关只叠加对比/饱和，不改色相。 */
+function styleRender(styleKey,rotated,terrain){
+  const st=STYLES[styleKey]||STYLES.day;
+  const kind=rotated?'sat':(st.sat?'sat':'std');
+  let filter=kind==='sat'?(st.filterSat!=null?st.filterSat:st.filter):st.filter;
+  if(terrain)filter=(filter==='none'?'':filter+' ')+'contrast(1.18) saturate(1.25)';
+  return {kind,filter,bg:kind==='sat'?(st.bgSat||st.bg):st.bg};
+}
 /* ---------- 图源兜底链（v11 根治空白） ----------
    CARTO basemaps 已改为返回「API KEY REQUIRED」惨白水印瓦片（实测），彻底移除，
    不再让任何单一未验证图源当唯一底图。只用实测可达源：高德 webrd/wprd（国内可靠、
@@ -374,10 +388,10 @@ class MapView{
     // 北向上(rotation≈0)保留注记瓦片。样式滤镜照常套在无注记底图上。
     const rotNorm=Math.atan2(Math.sin(this.rotation),Math.cos(this.rotation));
     this.rotated=Math.abs(rotNorm)>0.03;
-    const kind=this.rotated?'sat':tileKind(effKey);
+    const render=styleRender(effKey,this.rotated,terrainOn); // 图层/滤镜/底色一处决策，防改这边错那边
+    const kind=render.kind;
     this.tileKind=kind;
-    const style0=STYLES[effKey]||STYLES.day;
-    ctx.fillStyle=style0.bg||'#0b0e13'; ctx.fillRect(0,0,w,h); // 底色贴合样式海洋色，缺图也不出色块
+    ctx.fillStyle=render.bg||'#0b0e13'; ctx.fillRect(0,0,w,h); // 底色贴合样式海洋色，缺图也不出色块
     ctx.imageSmoothingEnabled=true; try{ctx.imageSmoothingQuality='high';}catch(e){}
     // 高清：按 DPR 请求高一档 zoom 瓦片再缩小绘制（256瓦片不再被拉伸2-3倍发糊），只缩小不放大
     const z=clamp(Math.ceil(this.zoom+Math.log2(Math.min(dpr,2))),3,16), f=2**(this.zoom-z);
@@ -392,9 +406,7 @@ class MapView{
     ctx.save();
     ctx.translate(w/2,h*this.anchorY); ctx.rotate(this.rotation); ctx.scale(f,f);
     ctx.translate(-c.x,-c.y);
-    const style=STYLES[effKey]||STYLES.day;
-    let filter=style.filter;
-    if(terrainOn) filter=(filter==='none'?'':filter+' ')+'contrast(1.18) saturate(1.25)';
+    const filter=render.filter;
     this.tileFilter=filter; // 滤镜预渲染进瓦片缓存，不再每帧对整屏 drawImage 套 filter
     // 父级兜底整层先铺（同源同滤镜、逐级去重）：精确瓦片没到/覆盖外空白时，
     // 底下是同源低 zoom 地图放大版，颜色统一，绝不露矩形色块/黑块
