@@ -75,11 +75,12 @@
 
   async function api(path, opts) {
     opts = opts || {};
+    // 新版 publishable key（sb_publishable_…）不是 JWT，只能放 apikey 头；
+    // Authorization 只带登录后的用户 access_token，未登录时不发该头。
     const headers = Object.assign({
       'apikey': cfg().SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + ((session && session.access_token) || cfg().SUPABASE_ANON_KEY),
       'Content-Type': 'application/json',
-    }, opts.headers || {});
+    }, (session && session.access_token) ? { 'Authorization': 'Bearer ' + session.access_token } : {}, opts.headers || {});
     const res = await fetch(base() + path, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
     const text = await res.text();
     let data = null; try { data = text ? JSON.parse(text) : null; } catch (e) {}

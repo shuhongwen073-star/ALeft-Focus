@@ -160,7 +160,8 @@ const configJs=readFileSync(join(root,'config.js'),'utf8');
 const accountJs=readFileSync(join(root,'account.js'),'utf8');
 const setupSql=readFileSync(join(root,'supabase-setup.sql'),'utf8');
 const setupMd=readFileSync(join(root,'SETUP-ACCOUNT.md'),'utf8');
-ok('config 占位为空(未开通本地模式)',/SUPABASE_URL:\s*''/.test(configJs)&&/SUPABASE_ANON_KEY:\s*''/.test(configJs));
+ok('config 已填云端配置(https supabase.co + publishable key)',/SUPABASE_URL:\s*'https:\/\/[a-z]+\.supabase\.co'/.test(configJs)&&/SUPABASE_ANON_KEY:\s*'sb_publishable_/.test(configJs));
+ok('publishable key 只进 apikey 头,Authorization 只带用户 token',/'apikey': cfg\(\)\.SUPABASE_ANON_KEY/.test(accountJs)&&/'Authorization': 'Bearer ' \+ session\.access_token/.test(accountJs)&&!/Bearer ' \+ \(\(session/.test(accountJs));
 ok('config 警告 service_role 不可填',/service_role/.test(configJs));
 ok('未配置时 configured() 为假的判定在',/\.supabase\\\.co/.test(accountJs)&&/length > 20/.test(accountJs));
 ok('账号 UI 在首页+弹层',/id="account-chip"/.test(html)&&/id="account-sheet"/.test(html)
