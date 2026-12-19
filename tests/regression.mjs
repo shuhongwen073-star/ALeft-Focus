@@ -388,6 +388,13 @@ ok('v23 SDK 域名 preconnect', /preconnect" href="https:\/\/map\.qq\.com/.test(
 ok('v24 引擎状态行附当前style编号+切图层刷新', /当前/.test(app) && /vecEngine\.slotId\(mapStyle/.test(app)
   && /FF_engineStatus\(\)/.test(app));
 
+// Android APK 打包（Capacitor 包裹，Pages 根目录不变）
+const capCfg=readFileSync(join(root,'capacitor.config.json'),'utf8');
+const wf=readFileSync(join(root,'.github/workflows/android.yml'),'utf8');
+ok('APK 包名/应用名/webDir',/"appId":"com\.aleft\.focus"/.test(capCfg)&&/专注飞行 ALeft Focus/.test(capCfg)&&/"webDir":"www"/.test(capCfg));
+ok('APK workflow 构建 debug 并发 Releases',/assembleDebug/.test(wf)&&/android-latest/.test(wf)&&/aleft-focus\.apk/.test(wf));
+ok('APK www 只拷贝站点文件不破坏 Pages',/mkdir -p www/.test(wf)&&/cp index\.html/.test(wf));
+
 console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
 if(fail){
 console.log('失败:',fails.join(' | '));process.exit(1);}

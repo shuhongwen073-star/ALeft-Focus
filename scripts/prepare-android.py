@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Patch the Capacitor-generated android/ project: portrait, fullscreen
+theme, INTERNET permission, launcher icons from icon-512.png.
+Run in CI after `npx cap add android && npx cap sync android`."""
+import re
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+root = Path(__file__).resolve().parent.parent
+manifest = root / "android/app/src/main/AndroidManifest.xml"
+text = manifest.read_text(encoding="utf-8")
+
+if "android.permission.INTERNET" not in text:
+    text = text.replace(
+        "<application",
+        '<uses-permission android:name="android.permission.INTERNET" />\n    <application',
+        1,
+    )
+
+# MainActivity: force portrait
+def patch_activity(m):
+    tag = m.group(0)
+    if "screenOrientation" not in tag:
+        tag = tag.replace(
+            "android:name=\".MainActivity\"",
+            'android:name=".MainActivity"\n            android:screenOrientation="portrait"',
+        )
+    return tag
+
+text = re.sub(r'<activity[^>]*android:name="\.MainActivity"[^>]*>', patch_activity, text, count=1)
+manifest.write_text(text, encoding="utf-8")
+
+# Fullscreen dark theme (no action bar, dark status/nav bars)
+styles = root / "android/app/src/main/res/values/styles.xml"
+if styles.exists():
+    s = styles.read_text(encoding="utf-8")
+    if "windowFullscreen" not in s:
+        s = s.replace(
+            "</style>",
+            '        <item name="android:windowFullscreen">true</item>\n'
+            '        <item name="android:statusBarColor">#0a0c10</item>\n'
+            '        <item name="android:navigationBarColor">#0a0c10</item>\n'
+            "    </style>",
+            1,
+        )
+        styles.write_text(s, encoding="utf-8")
+
+# Launcher icons at every density from the existing 512px icon
+src = Image.open(root / "icon-512.png").convert("RGBA")
+densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+res = root / "android/app/src/main/res"
+for name, size in densities.items():
+    folder = res / f"mipmap-{name}"
+    folder.mkdir(parents=True, exist_ok=True)
+    icon = src.resize((size, size), Image.LANCZOS)
+    icon.save(folder / "ic_launcher.png")
+    icon.save(folder / "ic_launcher_round.png")
+    # adaptive-icon foreground is 108dp canvas at the same density scale
+    fg = src.resize((size * 9 // 4, size * 9 // 4), Image.LANCZOS)
+    fg.save(folder / "ic_launcher_foreground.png")
+
+print("prepare-android: manifest, theme, icons patched")
+sys.exit(0)
