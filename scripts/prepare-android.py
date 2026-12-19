@@ -72,9 +72,23 @@ for name, size in densities.items():
     icon = src.resize((size, size), Image.LANCZOS)
     icon.save(folder / "ic_launcher.png")
     icon.save(folder / "ic_launcher_round.png")
-    # adaptive-icon foreground is 108dp canvas at the same density scale
-    fg = src.resize((size * 9 // 4, size * 9 // 4), Image.LANCZOS)
+    # Adaptive-icon foreground: 108dp canvas, mask shows centre ~72dp.
+    # Inset the icon to 72% on black so the ALeft wordmark (already at
+    # 60% width in icon-512) stays inside the safe zone, unclipped.
+    canvas = size * 9 // 4
+    inset = int(canvas * 0.72)
+    fg = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 255))
+    fg.paste(src.resize((inset, inset), Image.LANCZOS),
+             ((canvas - inset) // 2, (canvas - inset) // 2))
     fg.save(folder / "ic_launcher_foreground.png")
+
+# Adaptive-icon background: black to match the icon (Capacitor default is white)
+bg = res / "values/ic_launcher_background.xml"
+if bg.exists():
+    b = bg.read_text(encoding="utf-8")
+    b = re.sub(r'(<color name="ic_launcher_background">)[^<]*(</color>)',
+               r"\g<1>#000000\g<2>", b)
+    bg.write_text(b, encoding="utf-8")
 
 print("prepare-android: manifest, theme, icons patched")
 sys.exit(0)

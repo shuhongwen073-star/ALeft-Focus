@@ -351,8 +351,13 @@ ok('config 已填 TENCENT_KEY+v25槽位dark style1/light style2/green style2',/T
 ok('脚本顺序 config→amap→tencent→app',html.indexOf('config.js')<html.indexOf('amap.js')
   &&html.indexOf('amap.js')<html.indexOf('tencent.js')
   &&html.indexOf('tencent.js')<html.indexOf('app.js'));
-ok('SW 外壳含 tencent.js 且版本 v26',/'tencent\.js'/.test(sw)&&/VERSION = 'v26'/.test(sw));
-ok('首页版本标记 v26',/· v26</.test(html));
+ok('SW 外壳含 tencent.js 且版本 v27',/'tencent\.js'/.test(sw)&&/VERSION = 'v27'/.test(sw));
+ok('首页版本标记 v27',/· v27</.test(html));
+ok('v27图标:icon.svg内嵌新字标PNG+manifest/index引用svg',/data:image\/png;base64,/.test(readFileSync(join(root,'icon.svg'),'utf8'))
+  &&/icon\.svg/.test(readFileSync(join(root,'manifest.webmanifest'),'utf8'))
+  &&/rel="icon" href="icon\.svg"/.test(html));
+ok('v27安卓图标:自适应前景72%内缩+黑底',/0\.72/.test(readFileSync(join(root,'scripts/prepare-android.py'),'utf8'))
+  &&/ic_launcher_background/.test(readFileSync(join(root,'scripts/prepare-android.py'),'utf8')));
 // 引擎优先级与 MapView 泛化集成
 ok('引擎优先级 腾讯>高德>栅格',/FFTencent\.configured\(\)\)\?FFTencent/.test(app)
   &&/FFAmap\.configured\(\)\)\?FFAmap:null/.test(app));
