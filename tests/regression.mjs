@@ -267,7 +267,7 @@ ok('引擎矩阵:无key回退栅格',amap.shouldUse('gaode',true,false)===false)
 ok('引擎矩阵:SDK未就绪回退栅格',amap.shouldUse('gaode',false,true)===false);
 // 加载与回退机制
 ok('安全密钥在 SDK 加载前设置',amapJs.indexOf('_AMapSecurityConfig')<amapJs.indexOf('webapi.amap.com/maps'));
-ok('SDK 加载超时回退',/setTimeout\(\(\) => finish\(false\), 9000\)/.test(amapJs)&&/loadState = 'failed'/.test(amapJs));
+ok('SDK 加载超时回退',/20000/.test(amapJs)&&/loadState = 'failed'/.test(amapJs));
 ok('config 留 AMAP_KEY/安全密钥空位',/AMAP_KEY:\s*''/.test(configJs)&&/AMAP_SECURITY_CODE:\s*''/.test(configJs));
 ok('脚本顺序 config→amap→app',html.indexOf('config.js')<html.indexOf('amap.js')
   &&html.indexOf('amap.js')<html.indexOf('app.js'));
@@ -330,15 +330,15 @@ ok('腾讯引擎矩阵:无key回退栅格',tencent.shouldUse('gaode',true,false)
 ok('腾讯引擎矩阵:SDK未就绪回退栅格',tencent.shouldUse('gaode',false,true)===false);
 // 加载与回退机制
 ok('腾讯 SDK 官方加载地址',/map\.qq\.com\/api\/gljs\?v=1\.exp&key=/.test(tencentJs));
-ok('腾讯 SDK 加载超时回退',/setTimeout\(\(\) => finish\(false\), 9000\)/.test(tencentJs)
+ok('腾讯 SDK 加载超时回退',/20000/.test(tencentJs)
   &&/loadState = 'failed'/.test(tencentJs));
 ok('config 已填 TENCENT_KEY(腾讯格式)+槽位',/TENCENT_KEY:\s*'[A-Z0-9]{5}(-[A-Z0-9]{5}){5}'/.test(configJs)
   &&/TENCENT_STYLE_SLOTS/.test(configJs));
 ok('脚本顺序 config→amap→tencent→app',html.indexOf('config.js')<html.indexOf('amap.js')
   &&html.indexOf('amap.js')<html.indexOf('tencent.js')
   &&html.indexOf('tencent.js')<html.indexOf('app.js'));
-ok('SW 外壳含 tencent.js 且版本 v22',/'tencent\.js'/.test(sw)&&/VERSION = 'v22'/.test(sw));
-ok('首页版本标记 v22',/· v22</.test(html));
+ok('SW 外壳含 tencent.js 且版本 v23',/'tencent\.js'/.test(sw)&&/VERSION = 'v23'/.test(sw));
+ok('首页版本标记 v23',/· v23</.test(html));
 // 引擎优先级与 MapView 泛化集成
 ok('引擎优先级 腾讯>高德>栅格',/FFTencent\.configured\(\)\)\?FFTencent/.test(app)
   &&/FFAmap\.configured\(\)\)\?FFAmap:null/.test(app));
@@ -367,5 +367,12 @@ ok('腾讯开通说明含控制台/白名单/墨渊绑定/认证提醒',/lbs\.qq
 new Function(tencentJs.replace(/'use strict';/,''));
 ok('tencent.js 语法可解析',true);
 
+// v23 腾讯真机回退根治
+ok('v23 SDK 20秒超时+重试+轮询就绪', /20000/.test(tencentJs) && /loadAttempts/.test(tencentJs) && /setInterval/.test(tencentJs) && /script-error/.test(tencentJs));
+ok('v23 引擎状态指示', /engine-status/.test(html) && /FF_engineStatus/.test(app) && /栅格回退/.test(app));
+ok('v23 SW install 绕 HTTP 缓存+JS network-first', /cache: 'reload'/.test(sw) && sw.includes('(js|html)'));
+ok('v23 SDK 域名 preconnect', /preconnect" href="https:\/\/map\.qq\.com/.test(html));
+
 console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
-if(fail){console.log('失败:',fails.join(' | '));process.exit(1);}
+if(fail){
+console.log('失败:',fails.join(' | '));process.exit(1);}

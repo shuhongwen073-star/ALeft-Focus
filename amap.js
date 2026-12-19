@@ -46,6 +46,8 @@
 
   /* ---------- SDK 加载（懒加载+超时回退，不阻塞首屏） ---------- */
   let loadState = 'idle'; // idle | loading | ready | failed
+  let loadError = ''; // 失败原因码: no-key|script-error|timeout|no-sdk|init-error
+  let loadAttempts = 0;
   let loadPromise = null;
   const readyCallbacks = [];
   function ready() { return loadState === 'ready' && !!global.AMap; }
@@ -56,14 +58,15 @@
   function load() {
     if (loadPromise) return loadPromise;
     if (!configured() || typeof document === 'undefined') {
-      loadState = 'failed';
+      loadState = 'failed'; loadError = 'no-key';
       loadPromise = Promise.resolve(false);
       return loadPromise;
     }
     loadState = 'loading';
-    loadPromise = new Promise((resolve) => {
+    // v23 与腾讯引擎同治：20 秒超时+失败重试一次+轮询等 AMap 就绪（onload≠就绪）
+    const attempt = () => new Promise((resolve) => {
+      loadAttempts += 1;
       const conf = cfg();
-      // 安全密钥必须在 SDK 脚本加载前设置（JS API 2.0 要求）
       if (conf.AMAP_SECURITY_CODE) {
         global._AMapSecurityConfig = { securityJsCode: String(conf.AMAP_SECURITY_CODE).trim() };
       }
@@ -71,21 +74,34 @@
       script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(String(conf.AMAP_KEY).trim());
       script.async = true;
       let done = false;
-      const finish = (ok) => {
+      const finish = (ok, err) => {
         if (done) return;
         done = true;
-        loadState = ok && global.AMap ? 'ready' : 'failed';
-        if (loadState === 'ready') {
-          readyCallbacks.splice(0).forEach((cb) => { try { cb(); } catch (e) {} });
-        }
-        resolve(loadState === 'ready');
+        clearInterval(poll); clearTimeout(timer);
+        if (!ok) loadError = err || 'timeout';
+        resolve(!!ok);
       };
-      script.onload = () => finish(true);
-      script.onerror = () => finish(false);
-      setTimeout(() => finish(false), 9000); // 超时整屏回退栅格，不等图
+      const poll = setInterval(() => { if (global.AMap) finish(true); }, 200);
+      const timer = setTimeout(() => finish(!!global.AMap, global.AMap ? '' : 'timeout'), 20000);
+      script.onload = () => { if (global.AMap) finish(true); };
+      script.onerror = () => finish(false, 'script-error');
       document.head.appendChild(script);
     });
+    loadPromise = (async () => {
+      let ok = await attempt();
+      if (!ok && !global.AMap) ok = await attempt();
+      loadState = ok && global.AMap ? 'ready' : 'failed';
+      if (loadState === 'failed' && !loadError) loadError = 'no-sdk';
+      if (loadState === 'ready') {
+        loadError = '';
+        readyCallbacks.splice(0).forEach((cb) => { try { cb(); } catch (e) {} });
+      }
+      return loadState === 'ready';
+    })();
     return loadPromise;
+  }
+  function status() {
+    return { engine: 'amap', state: loadState, error: loadError, attempts: loadAttempts, configured: configured() };
   }
 
   /* ---------- 单屏控制器：host div(矢量底图) + canvas 叠加层 ---------- */
@@ -248,7 +264,7 @@
 
   global.FFAmap = {
     AMAP_STYLES, styleFor, rotationDeg, configured, shouldUse,
-    load, ready, onReady, createController,
+    load, ready, onReady, createController, status,
     _loadState: () => loadState,
   };
   // Node 回归只导出纯逻辑

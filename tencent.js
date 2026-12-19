@@ -57,6 +57,8 @@
 
   /* ---------- SDK 加载（懒加载+超时回退，不阻塞首屏） ---------- */
   let loadState = 'idle'; // idle | loading | ready | failed
+  let loadError = ''; // 失败原因码: no-key|script-error|timeout|no-sdk|init-error
+  let loadAttempts = 0;
   let loadPromise = null;
   const readyCallbacks = [];
   function ready() { return loadState === 'ready' && !!global.TMap; }
@@ -67,12 +69,16 @@
   function load() {
     if (loadPromise) return loadPromise;
     if (!configured() || typeof document === 'undefined') {
-      loadState = 'failed';
+      loadState = 'failed'; loadError = 'no-key';
       loadPromise = Promise.resolve(false);
       return loadPromise;
     }
     loadState = 'loading';
-    loadPromise = new Promise((resolve) => {
+    // v23 根治真机回退：SDK 2.2MB 在 5G+VPN 下 9 秒常不够 -> 20 秒+失败重试一次；
+    // 且脚本 onload 不等于 TMap 就绪（加载器异步注入模块），轮询等 TMap 出现，
+    // 旧版 onload 时 TMap 未定义就整会话判失败回退栅格（卫星质感无地名）。
+    const attempt = () => new Promise((resolve) => {
+      loadAttempts += 1;
       const conf = cfg();
       const script = document.createElement('script');
       script.charset = 'utf-8';
@@ -80,21 +86,34 @@
         + encodeURIComponent(String(conf.TENCENT_KEY).trim());
       script.async = true;
       let done = false;
-      const finish = (ok) => {
+      const finish = (ok, err) => {
         if (done) return;
         done = true;
-        loadState = ok && global.TMap ? 'ready' : 'failed';
-        if (loadState === 'ready') {
-          readyCallbacks.splice(0).forEach((cb) => { try { cb(); } catch (e) {} });
-        }
-        resolve(loadState === 'ready');
+        clearInterval(poll); clearTimeout(timer);
+        if (!ok) loadError = err || 'timeout';
+        resolve(!!ok);
       };
-      script.onload = () => finish(true);
-      script.onerror = () => finish(false);
-      setTimeout(() => finish(false), 9000); // 超时整屏回退栅格，不等图
+      const poll = setInterval(() => { if (global.TMap) finish(true); }, 200);
+      const timer = setTimeout(() => finish(!!global.TMap, global.TMap ? '' : 'timeout'), 20000);
+      script.onload = () => { if (global.TMap) finish(true); /* 否则靠 poll 等模块注入 */ };
+      script.onerror = () => finish(false, 'script-error');
       document.head.appendChild(script);
     });
+    loadPromise = (async () => {
+      let ok = await attempt();
+      if (!ok && !global.TMap) ok = await attempt(); // 失败重试一次（网络抖动/VPN）
+      loadState = ok && global.TMap ? 'ready' : 'failed';
+      if (loadState === 'failed' && !loadError) loadError = 'no-sdk';
+      if (loadState === 'ready') {
+        loadError = '';
+        readyCallbacks.splice(0).forEach((cb) => { try { cb(); } catch (e) {} });
+      }
+      return loadState === 'ready';
+    })();
     return loadPromise;
+  }
+  function status() {
+    return { engine: 'tencent', state: loadState, error: loadError, attempts: loadAttempts, configured: configured() };
   }
 
   /* ---------- 单屏控制器：host div(矢量底图) + canvas 叠加层 ---------- */
@@ -125,6 +144,7 @@
         const w = canvas.clientWidth, h = canvas.clientHeight;
         if (!w || !h) return false; // 隐藏屏尺寸为 0 时建图底图不渲染，等进屏再建
         const TMap = global.TMap;
+        try {
         this.map = new TMap.Map(host, {
           center: new TMap.LatLng(center ? center.lat : 31.2, center ? center.lng : 121.34),
           zoom: zoom || 10,
@@ -140,6 +160,7 @@
           doubleClickZoom: !!hooks.gestures,
           showControl: false,
         });
+        } catch (e) { loadError = 'init-error:' + String(e && e.message || e).slice(0, 80); return false; }
         const gestureStart = () => {
           if (this.gesturing) return;
           this.gesturing = true;
@@ -264,7 +285,7 @@
 
   global.FFTencent = {
     TENCENT_STYLES, DEFAULT_SLOTS, styleFor, slotId, rotationDeg, configured, shouldUse,
-    load, ready, onReady, createController,
+    load, ready, onReady, createController, status,
     _loadState: () => loadState,
   };
   // Node 回归只导出纯逻辑

@@ -8,7 +8,7 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v22';
+const VERSION = 'v23';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
 const TILE_CACHE = 'focus-flight-tiles-v2'; // v13换代：清掉旧缓存里混入的Esri占位灰图，之后跨版本保留
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];
@@ -37,7 +37,7 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
       // 逐个写入、容忍单个文件缺失，避免 addAll 因一个 404 整体失败
-      await Promise.allSettled(SHELL_FILES.map((url) => cache.add(url)));
+      await Promise.allSettled(SHELL_FILES.map((url) => cache.add(new Request(url, { cache: 'reload' })))); // v23: 绕过 HTTP 缓存,防新壳装进旧 config.js(无 Key)致引擎整会话不生效
       await self.skipWaiting();
     })()
   );
@@ -116,8 +116,15 @@ async function handleShell(request, event) {
     if (fallback) return fallback;
     throw new Error('offline and not cached');
   }
+  // v23: JS/HTML 一律 network-first(有网必新版),杜绝 SWR 首开用旧 config/app;
+  // 其余外壳(css/图标)仍 SWR 保速度
+  if (/\.(js|html)$/.test(new URL(request.url).pathname)) {
+    const fresh = await network;
+    if (fresh) return fresh;
+    if (cached) return cached;
+    throw new Error('offline and not cached');
+  }
   if (cached) {
-    // 外壳资源 stale-while-revalidate；新 SW 接管后页面会自动刷新一次拿到新资源
     if (event) event.waitUntil(network);
     return cached;
   }

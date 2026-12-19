@@ -2055,11 +2055,26 @@ if(vecEngine){
       const z=flightView.vecCtl.getZoom();
       if(z!=null)flight.zoom=flight.zoomTarget=clamp(z,5,12.6);
     }});
-  vecEngine.onReady(()=>{
+  // v23 引擎状态可见指示:图层面板小字显示矢量/回退+原因,截图即可定位
+  window.FF_engineStatus=function(){
+    const el=document.getElementById('engine-status'); if(!el)return;
+    const st=vecEngine.status?vecEngine.status():{state:'?',error:''};
+    const name=st.engine==='tencent'?'腾讯矢量':st.engine==='amap'?'高德矢量':'矢量';
+    el.textContent = st.state==='ready' ? ('地图引擎：'+name+' ✓（国内整屏矢量，海外回退栅格）')
+      : st.state==='loading' ? ('地图引擎：'+name+'加载中…（第'+st.attempts+'次）')
+      : ('地图引擎：栅格回退（'+name+'未生效：'+(st.error||st.state)+'，尝试'+st.attempts+'次）');
+  };
+  window.FF_engineStatus();
+  const _esTimer=setInterval(()=>{window.FF_engineStatus();
+    if(vecEngine.status&&vecEngine.status().state!=='loading')clearInterval(_esTimer);},1000);
+  vecEngine.onReady(()=>{ window.FF_engineStatus();
     [pickerView,extendView,ticketView,flightView].forEach(v=>{v.dirty=true;});
     if(state.screen==='ticket')drawTicketMap(); // 出票页停留时 SDK 到达即换矢量底图
   });
-  vecEngine.load();
+  vecEngine.load().then(()=>window.FF_engineStatus&&window.FF_engineStatus());
+}else{
+  const el=document.getElementById('engine-status');
+  if(el)el.textContent='地图引擎：栅格（未配置矢量 Key）';
 }
 syncBadges(false);
 playIntro();

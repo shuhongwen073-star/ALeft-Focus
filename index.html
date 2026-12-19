@@ -96,7 +96,7 @@
     <span><b id="stat-minutes">0</b> 专注分钟</span>
     <span><b id="stat-visited">0</b> 到达机场</span>
   </div>
-  <div class="map-attrib home-attrib">© 高德地图 · Esri · v22</div>
+  <div class="map-attrib home-attrib">© 高德地图 · Esri · v23</div>
   <div class="toast" id="home-toast">加载成功</div>
 
   <div class="sheet hidden" id="home-menu">
@@ -383,6 +383,7 @@
     <div class="layer-head"><b>地图样式</b><button id="layer-close" type="button" aria-label="关闭">✕</button></div>
     <div class="layer-grid" id="layer-grid"></div>
     <div class="layer-note">推荐「夜航·地名正向」。跟随飞行时地名始终正向，九种样式切换立即生效。</div>
+    <div class="layer-note" id="engine-status">地图引擎：检测中…</div>
     <label class="terrain-row"><span>地形</span><input type="checkbox" id="terrain-toggle"><i class="switch"></i></label>
   </div>
 
@@ -513,6 +514,8 @@
   </div>
 </div>
 
+<link rel="preconnect" href="https://map.qq.com" crossorigin>
+<link rel="preconnect" href="https://webapi.amap.com" crossorigin>
 <script src="config.js"></script>
 <script src="amap.js"></script>
 <script src="tencent.js"></script>
