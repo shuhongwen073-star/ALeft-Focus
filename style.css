@@ -581,3 +581,23 @@ input{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){
   #ticket.flyover .flyover-plane{animation-duration:.05s}
   #ticket.printing .boarding-pass{animation-duration:.05s}}
+
+/* ===== 云端账号 ===== */
+.account-chip{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:999px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#e8edf3;
+  font-size:13px;font-weight:700;backdrop-filter:blur(10px);transition:transform .15s}
+.account-chip:active{transform:scale(.96)}
+.account-avatar{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:800;color:#10131a;background:rgba(255,255,255,.14);flex:none}
+.account-avatar.big{width:52px;height:52px;font-size:22px}
+.account-tabs{display:flex;gap:6px;background:#0f1218;border-radius:14px;padding:5px;margin:4px 0 14px}
+.account-tabs button{flex:1;padding:11px;border-radius:10px;color:#98a3af;font-weight:700;font-size:15px}
+.account-tabs button.on{background:#f7c948;color:#231a00}
+.account-field{position:static;animation:none;margin-top:10px;border-radius:16px}
+.account-error{color:#ff7a7a;font-size:13.5px;min-height:18px;margin:10px 4px 0;line-height:1.5}
+.account-submit{background:#f7c948;color:#231a00}
+.account-submit:disabled{opacity:.55}
+.account-note{margin-top:12px;font-size:13px}
+.account-profile{display:flex;align-items:center;gap:14px;padding:6px 4px 14px}
+.account-profile b{display:block;font-size:18px}
+.account-profile small{display:block;color:#98a3af;margin-top:2px;font-size:13px}

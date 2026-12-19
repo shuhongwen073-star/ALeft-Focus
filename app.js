@@ -716,6 +716,7 @@ function renderSwitchList(q){
     b.innerHTML=`<span>${a.name} <small>${a.city}</small></span><span class="sr-code">${a.code}</span>`;
     b.addEventListener('click',()=>{
       state.current=a.code; store.set('current',a.code);
+      if(window.FFAccount)FFAccount.queueSync(true);
       if(state.dest&&state.dest.code===a.code)state.dest=null;
       visCache={key:'',list:[]}; // 选机场以新出发地为中心重新算圈
       $('#switch-sheet').classList.add('hidden');
@@ -1223,6 +1224,7 @@ function renderTicket(){
   $('#bp-duration').textContent=state.mode==='countup'?'正计时':state.durationMin+' 分钟';
   $('#bp-distance').textContent=Math.round(haversine(o,d)).toLocaleString()+' km';
   $('#bp-scene').textContent=state.scene;
+  $('#bp-passenger').textContent=(window.FFAccount&&FFAccount.user()&&FFAccount.nickname())||'ALeft';
   $('#bp-stub-text').textContent=`${o.code} → ${d.code} · ${state.seat}`;
   $('#bp-stub-seat').textContent=state.seat;
   const bp=$('#boarding-pass');
@@ -1550,6 +1552,7 @@ function finishFlight(arrived){
     seat:state.seat,scene:state.scene,arrived,at:Date.now(),startedAt:Date.now()-flightElapsed()*1000,
   });
   store.set('records',state.records.slice(0,300));
+  if(window.FFAccount)FFAccount.queueSync(arrived); // 云端同步（未登录/未开通时安静跳过）
   if(arrived){
     if(!state.visited.includes(d.code))state.visited.push(d.code);
     store.set('visited',state.visited);
@@ -1889,7 +1892,7 @@ function syncBadges(celebrate){
       owned[b.id]=Date.now(); newly.push(b);
     }
   });
-  if(newly.length)store.set('badges',owned);
+  if(newly.length){store.set('badges',owned); if(window.FFAccount)FFAccount.queueSync(false);}
   if(celebrate&&newly.length)showBadgeCelebration(newly);
   return {stats,owned,newly};
 }
@@ -1977,5 +1980,15 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
     });
   }).catch(()=>{});
 }
+/* 云端账号桥（account.js）：同步合并后刷新内存状态与当前页 */
+window.FF_toast=toast;
+window.FF_refreshFromStore=function(){
+  state.records=store.get('records',[]);
+  state.visited=store.get('visited',[]);
+  const cur=store.get('current','SHA');
+  if(byCode[cur])state.current=cur;
+  if(state.screen==='home')renderHome();
+  if(state.screen==='archive')renderArchive();
+};
 syncBadges(false);
 playIntro();

@@ -148,9 +148,55 @@ ok('含国外出发机场',win.AIRPORTS.some(a=>a.code==='CDG')&&win.AIRPORTS.so
 ok('联飞占位不如实假装',/联飞|GROUP FLIGHT/.test(app+html));
 
 // ---- 10. SW / 语法 ----
-ok('SW 版本已递增',/const VERSION = 'v1[6-9]'/.test(sw),sw.match(/VERSION = '[^']+'/)?.[0]);
+ok('SW 版本已递增',/const VERSION = 'v(1[7-9]|[2-9]\d)'/.test(sw),sw.match(/VERSION = '[^']+'/)?.[0]);
 new Function(app.replace(/'use strict';/,'')); // 仅解析不执行
 ok('app.js 语法可解析',true);
+
+// ---- 11. 云端账号（Supabase，未开通时本地模式）----
+import {createRequire} from 'node:module';
+const require2=createRequire(import.meta.url);
+const acct=require2(join(root,'account.js')); // Node 下只导出纯合并逻辑
+const configJs=readFileSync(join(root,'config.js'),'utf8');
+const accountJs=readFileSync(join(root,'account.js'),'utf8');
+const setupSql=readFileSync(join(root,'supabase-setup.sql'),'utf8');
+const setupMd=readFileSync(join(root,'SETUP-ACCOUNT.md'),'utf8');
+ok('config 占位为空(未开通本地模式)',/SUPABASE_URL:\s*''/.test(configJs)&&/SUPABASE_ANON_KEY:\s*''/.test(configJs));
+ok('config 警告 service_role 不可填',/service_role/.test(configJs));
+ok('未配置时 configured() 为假的判定在',/\.supabase\\\.co/.test(accountJs)&&/length > 20/.test(accountJs));
+ok('账号 UI 在首页+弹层',/id="account-chip"/.test(html)&&/id="account-sheet"/.test(html)
+  &&/id="account-submit"/.test(html)&&/id="account-logout"/.test(html));
+ok('脚本顺序 config→app→account',html.indexOf('config.js')<html.indexOf('app.js')
+  &&html.indexOf('app.js')<html.indexOf('account.js'));
+ok('SW 外壳含 config/account',/'config\.js'/.test(sw)&&/'account\.js'/.test(sw));
+ok('app 同步钩子在(落地/切机场/勋章)',(app.match(/FFAccount\.queueSync/g)||[]).length>=3
+  &&/FF_refreshFromStore/.test(app));
+ok('离线补传标记+online 监听',/sync_pending/.test(accountJs)&&/addEventListener\('online'/.test(accountJs));
+ok('REST 直连 Auth+PostgREST upsert',/\/auth\/v1\/signup/.test(accountJs)
+  &&/grant_type=password/.test(accountJs)&&/grant_type=refresh_token/.test(accountJs)
+  &&/on_conflict=user_id,client_id/.test(accountJs)&&/resolution=merge-duplicates/.test(accountJs));
+// 合并逻辑
+const r1={from:'SHA',to:'PVG',at:1000,minutes:29},r2={from:'PVG',to:'SZX',at:2000,minutes:90};
+const merged=acct.mergeRecords([r1],[r2,Object.assign({},r1)]);
+ok('记录合并去重+倒序',merged.length===2&&merged[0].to==='SZX'&&merged.every(r=>r.client_id));
+ok('记录合并封顶300',acct.mergeRecords(Array.from({length:400},(_,i)=>({from:'SHA',to:'PVG',at:i})),[]).length===300);
+const stNew=acct.mergeState({current:'SZX',visited:['SZX'],badges:{a:500},updated_at:9000},
+                            {current:'PVG',visited:['PVG'],badges:{a:300,b:700},updated_at:1000});
+ok('状态合并:当前机场新者胜',stNew.current==='SZX');
+ok('状态合并:图鉴并集',stNew.visited.length===2&&stNew.visited.includes('PVG'));
+ok('状态合并:勋章并集保留最早',stNew.badges.a===300&&stNew.badges.b===700);
+const stCloudNewer=acct.mergeState({current:'SHA',visited:[],badges:{},updated_at:100},
+                                   {current:'CDG',visited:['CDG'],badges:{},updated_at:200});
+ok('状态合并:云端新则用云端机场',stCloudNewer.current==='CDG');
+// SQL / 说明
+ok('SQL 三表齐全',/create table if not exists public\.profiles/.test(setupSql)
+  &&/public\.flights/.test(setupSql)&&/public\.user_state/.test(setupSql));
+ok('SQL RLS 全开+只能读写自己',(setupSql.match(/enable row level security/g)||[]).length===3
+  &&(setupSql.match(/auth\.uid\(\) =/g)||[]).length>=3);
+ok('说明含注册/SQL/复制两值/service_role警告',/supabase\.com/.test(setupMd)
+  &&/SQL Editor/.test(setupMd)&&/anon public/.test(setupMd)&&/service_role/.test(setupMd)
+  &&/Confirm email/.test(setupMd));
+new Function(accountJs.replace(/'use strict';/,''));
+ok('account.js 语法可解析',true);
 
 console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
 if(fail){console.log('失败:',fails.join(' | '));process.exit(1);}
