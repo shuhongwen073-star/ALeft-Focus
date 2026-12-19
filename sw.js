@@ -8,7 +8,7 @@
  * - 跨域瓦片为 opaque response（status 0），同样缓存。
  */
 
-const VERSION = 'v13';
+const VERSION = 'v14';
 const SHELL_CACHE = `focus-flight-shell-${VERSION}`;
 const TILE_CACHE = 'focus-flight-tiles-v2'; // v13换代：清掉旧缓存里混入的Esri占位灰图，之后跨版本保留
 const KNOWN_CACHES = [SHELL_CACHE, TILE_CACHE];

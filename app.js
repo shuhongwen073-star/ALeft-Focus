@@ -95,24 +95,22 @@ function resetFlightStyle(){
   flightView.dirty=true;
 }
 const STYLES={
-  nightflight:{label:'夜航·地名正向', filter:'brightness(1.06) contrast(1.1) saturate(1.02)', sat:true, sw:'linear-gradient(135deg,#0d1622,#2c4a63)'},
-  day:      {label:'日间', filter:'none', labels:true, sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)'},
-  night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.94) contrast(1.12)', labels:true, sw:'linear-gradient(135deg,#101a2a,#274b63)'},
-  satellite:{label:'卫星', filter:'none', sat:true, sw:'linear-gradient(135deg,#2c4a2e,#7a9a5b)'},
-  retro:    {label:'复古', filter:'sepia(0.65) saturate(0.75) contrast(0.95) brightness(1.03)', labels:true, sw:'linear-gradient(135deg,#e8d9b8,#c9a86a)'},
-  ocean:    {label:'海蓝', filter:'hue-rotate(28deg) saturate(1.25)', labels:true, sw:'linear-gradient(135deg,#bfe0f2,#5b93b8)'},
-  forest:   {label:'森绿', filter:'hue-rotate(-18deg) saturate(1.35)', labels:true, sw:'linear-gradient(135deg,#cdeac8,#3d8b4f)'},
-  sunset:   {label:'日落', filter:'sepia(0.4) hue-rotate(-22deg) saturate(1.5) brightness(1.02)', labels:true, sw:'linear-gradient(135deg,#f6c48d,#e07a4a)'},
-  violet:   {label:'紫罗', filter:'hue-rotate(72deg) saturate(1.15)', labels:true, sw:'linear-gradient(135deg,#d9c8f2,#7a5ba6)'},
+  nightflight:{label:'夜航·地名正向', filter:'brightness(1.06) contrast(1.1) saturate(1.02)', sat:true, sw:'linear-gradient(135deg,#0d1622,#2c4a63)', bg:'#16222e'},
+  day:      {label:'日间', filter:'none', labels:true, sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)', bg:'#d9e2d4'},
+  night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.94) contrast(1.12)', labels:true, sw:'linear-gradient(135deg,#101a2a,#274b63)', bg:'#101c28'},
+  satellite:{label:'卫星', filter:'none', sat:true, sw:'linear-gradient(135deg,#2c4a2e,#7a9a5b)', bg:'#1a2420'},
+  retro:    {label:'复古', filter:'sepia(0.65) saturate(0.75) contrast(0.95) brightness(1.03)', labels:true, sw:'linear-gradient(135deg,#e8d9b8,#c9a86a)', bg:'#e3d5b8'},
+  ocean:    {label:'海蓝', filter:'hue-rotate(28deg) saturate(1.25)', labels:true, sw:'linear-gradient(135deg,#bfe0f2,#5b93b8)', bg:'#bcd9ea'},
+  forest:   {label:'森绿', filter:'hue-rotate(-18deg) saturate(1.35)', labels:true, sw:'linear-gradient(135deg,#cdeac8,#3d8b4f)', bg:'#cfe6cc'},
+  sunset:   {label:'日落', filter:'sepia(0.4) hue-rotate(-22deg) saturate(1.5) brightness(1.02)', labels:true, sw:'linear-gradient(135deg,#f6c48d,#e07a4a)', bg:'#f2cf9f'},
+  violet:   {label:'紫罗', filter:'hue-rotate(72deg) saturate(1.15)', labels:true, sw:'linear-gradient(135deg,#d9c8f2,#7a5ba6)', bg:'#d8c9ee'},
 };
 /* ---------- 图源兜底链（v11 根治空白） ----------
    CARTO basemaps 已改为返回「API KEY REQUIRED」惨白水印瓦片（实测），彻底移除，
    不再让任何单一未验证图源当唯一底图。只用实测可达源：高德 webrd/wprd（国内可靠、
    海外返回纯色空白图）、Esri 全球街图/灰图/影像。
-   每张瓦片按 国内/海外 × std/sat 走兜底链：加载失败 / 超时(可见6s) / 空白+占位灰图检测
-   → 自动降级下一源，直到有图；链尾源即使纯色也接受（海洋本就纯色，绝不无限降级）。
-   源健康熔断：某源连续失败>=5次降级45秒跳过（空白=覆盖问题，不计健康，不误伤高德国内）；
-   全链失败的瓦片15秒后可重新请求，不永久死掉。 */
+   v14 起整屏单源：见下方 family 系统。空白/占位灰图检测拒绝坏图，靠同源父级兜底；
+   全失败的瓦片15秒后可重新请求，不永久死掉。 */
 const TILE_SOURCES={
   'gaode-std':(z,x,y,a)=>`https://webrd0${1+(((x+y)+(a||0))%4)}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x=${x}&y=${y}&z=${z}`,
   'gaode-sat':(z,x,y,a)=>`https://wprd0${1+(((x+y)+(a||0))%4)}.is.autonavi.com/appmaptile?x=${x}&y=${y}&z=${z}&lang=zh_cn&size=1&scl=1&style=6`,
@@ -120,52 +118,60 @@ const TILE_SOURCES={
   'esri-gray':(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${z}/${y}/${x}`,
   'esri-imagery':(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
 };
-const sourceHealth={};
-function sourceDegraded(name){
-  if(name.startsWith('gaode'))return false; // 高德是国内主源，永不熔断跳过——跳过它正是混入 Esri 拼布的元凶
-  const h=sourceHealth[name];return !!(h&&h.degradedUntil>Date.now());
+/* ---------- 整屏单源（v14 根治拼布） ----------
+   一屏只用一个图源家族：视图中心/出发地决定 gaode 或 esri，整屏所有瓦片同源，
+   禁止逐瓦片按覆盖混源（左高德右 Esri、色块拼布的根源）。跨界用滞回：
+   高德视图要中心走出外圈才整屏切 Esri，Esri 视图要中心进入核心区才整屏切回高德，
+   不会在边界来回跳。家族内只重试同源（换子域名），空白=覆盖外，直接靠同源父级
+   瓦片兜底（高德低 zoom 有周边国家陆地，放大糊但颜色统一）；网络全挂才整屏切另一家族。 */
+const familyHealth={gaode:{streak:0,downUntil:0},esri:{streak:0,downUntil:0}};
+function familyDown(f){return familyHealth[f].downUntil>Date.now();}
+function familyResult(f,ok){
+  const h=familyHealth[f];
+  if(ok){h.streak=0;h.downUntil=0;}
+  else if(++h.streak>=14){h.downUntil=Date.now()+60000;h.streak=0;} // 整源网络挂了才整屏切换
 }
-function sourceResult(name,ok){
-  const h=sourceHealth[name]=sourceHealth[name]||{streak:0,degradedUntil:0};
-  if(ok){h.streak=0;h.degradedUntil=0;}
-  else if(++h.streak>=5){h.degradedUntil=Date.now()+45000;h.streak=0;}
+function pointInGaode(lat,lng,outer){ // 高德覆盖判定：核心区 / 外圈(滞回)
+  if(outer){
+    if(lng<70||lng>126||lat<16||lat>56)return false;
+    if(lng>124.8&&lat<42)return false; // 济州/日韩以东
+    if(lat<20&&lng<108.5)return false;
+    if(lng<95&&lat<29)return false;
+    return true;
+  }
+  if(lng<75||lng>122.5||lat<20||lat>53.5)return false;
+  if(lat<23&&lng<107.5)return false;
+  if(lng<98&&lat<30)return false;
+  return true;
 }
-function tileInChina(z,x,y){ // 瓦片中心是否在高德覆盖区内
+const familyForPoint=(lat,lng)=>pointInGaode(lat,lng,false)?'gaode':'esri';
+function tileFamilyForTile(z,x,y){ // 预取默认家族：按瓦片中心外圈判定，与飞行整屏切换点对齐
   const n=2**z, lng=(x+0.5)/n*360-180;
   const lat=180/Math.PI*Math.atan(Math.sinh(Math.PI*(1-2*(y+0.5)/n)));
-  if(lng<73||lng>135.5||lat<18||lat>54)return false;
-  if(lng>122.8&&lat<41.5)return false; // 日韩/东海：高德空白（福冈实测124字节纯色图）
-  if(lng>128.5&&lat<43)return false;
-  if(lng>132&&lat<46.5)return false;
-  if(lat<22&&lng<108.5)return false; // 越南/老挝/缅甸
-  if(lng<97&&lat<29)return false; // 印度/尼泊尔
-  return true; // 判定错了也只是链顺序不同，两源都在链里，不会空白
+  return pointInGaode(lat,lng,true)?'gaode':'esri';
 }
-function tileChain(z,x,y,kind){
-  const cn=tileInChina(z,x,y);
-  // 国内：高德同源换域名重试两次（stage 参与子域名轮换），再换高德另一图层，
-  // Esri 只在高德全失败时作最后兜底——同一屏只用高德一家，避免多源拼布色差/错位
-  const chain=kind==='sat'
-    ?(cn?['gaode-sat','gaode-sat','gaode-std','esri-imagery']:['esri-imagery','esri-street','gaode-sat'])
-    :(cn?['gaode-std','gaode-std','gaode-sat','esri-street']:['esri-street','esri-gray','gaode-std']);
-  const avail=chain.filter(s=>!sourceDegraded(s));
-  return avail.length?avail:chain; // 全降级也得试，绝不直接空白
+function tileChain(family,kind){ // 家族内同源重试，绝不跨家族/跨图层降级拼布
+  if(family==='gaode')return kind==='sat'?['gaode-sat','gaode-sat','gaode-sat']:['gaode-std','gaode-std','gaode-std'];
+  return kind==='sat'?['esri-imagery','esri-imagery']:['esri-street','esri-street'];
 }
 const tileKind=styleKey=>{const st=STYLES[styleKey||mapStyle];return st&&st.sat?'sat':'std';};
-const tileKey=(z,x,y,styleKey)=>`${tileKind(styleKey)}/${z}/${x}/${y}`;
+const tileKey=(z,x,y,styleKey,family)=>`${family||'gaode'}/${tileKind(styleKey)}/${z}/${x}/${y}`; // 键含家族：同坐标高德/Esri 两份互不冒充
 /* 瓦片滤镜预渲染：同一瓦片同一滤镜只算一次，逐帧只 drawImage */
+let filtCount=0;
 function tileImage(e,styleKey,filter){
-  let f=filter;
-  if(e.src==='esri-gray')f=(f&&f!=='none'?f+' ':'')+'contrast(1.5) brightness(0.93) saturate(1.7)'; // 灰图本身太淡，提对比防惨白
+  const f=filter;
   if(!f||f==='none')return e.img;
-  const k=(styleKey||'')+'|'+f;
+  const k=(styleKey||'')+'|'+f; // 预渲染缓存键含样式+完整滤镜串，切换样式绝不串图
   e.filt=e.filt||{};
   if(e.filt[k])return e.filt[k];
-  if(tileCache.size>1200)return e.img;
   try{
     const c=document.createElement('canvas');c.width=c.height=TILE;
     const x=c.getContext('2d');x.filter=f;x.drawImage(e.img,0,0,TILE,TILE);
-    e.filt[k]=c;return c;
+    // v14 根治「选夜间还是白天」：旧代码 tileCache.size>1200 直接返回未滤镜原图，
+    // 走廊预取一跑缓存必超1200，之后所有样式滤镜全失效。改为滤镜画布数量封顶淘汰，
+    // 淘汰只清预渲染缓存（下帧按需重算可见瓦片），永不跳过滤镜本身。
+    if(filtCount>600){for(const t of tileCache.values())t.filt=null;filtCount=0;e.filt={};}
+    e.filt[k]=c;filtCount++;return c;
   }catch(err){return e.img;}
 }
 function enqueueTile(job){
@@ -174,11 +180,12 @@ function enqueueTile(job){
   tileQueue.splice(i,0,job);
   pumpTiles();
 }
-function requestTile(z,x,y,priority,onload,styleKey){
+function requestTile(z,x,y,priority,onload,styleKey,family){
+  family=family||tileFamilyForTile(z,x,y);
   const n=2**z; x=((x%n)+n)%n;
   if(y<0||y>=n) return null;
   const prio=priority===true?0:priority===false||priority==null?2:priority; // 0可见 1前方/父级 2走廊 3预热
-  const k=tileKey(z,x,y,styleKey);
+  const k=tileKey(z,x,y,styleKey,family);
   let e=tileCache.get(k);
   if(e){
     if(e.ok){if(onload)onload();}
@@ -187,7 +194,7 @@ function requestTile(z,x,y,priority,onload,styleKey){
       if(e.job&&prio<e.job.prio)e.job.prio=prio;
       if(e.failedAt&&Date.now()-e.failedAt>15000&&!e.job){ // 全链失败不永久死，15秒后重试
         e.failedAt=0;
-        e.job={e,z,x,y,prio,styleKey,kind:tileKind(styleKey),chain:tileChain(z,x,y,tileKind(styleKey)),stage:0};
+        e.job={e,z,x,y,prio,styleKey,family,kind:tileKind(styleKey),chain:tileChain(family,tileKind(styleKey)),stage:0};
         enqueueTile(e.job);
       }
     }
@@ -198,7 +205,7 @@ function requestTile(z,x,y,priority,onload,styleKey){
   try{e.img.fetchPriority=prio===0?'high':'low';}catch(err){}
   tileCache.set(k,e);
   const kind=tileKind(styleKey);
-  e.job={e,z,x,y,prio,styleKey,kind,chain:tileChain(z,x,y,kind),stage:0};
+  e.job={e,z,x,y,prio,styleKey,family,kind,chain:tileChain(family,kind),stage:0};
   enqueueTile(e.job);
   return e;
 }
@@ -234,12 +241,12 @@ function pumpTiles(){
       if(settled)return; settled=true; clearTimeout(watchdog);
       tileActive--;
       if(outcome==='ok'){
-        sourceResult(srcName,true);
+        familyResult(job.family,true);
         job.e.ok=true; job.e.src=srcName; job.e.filt=null; job.e.failedAt=0; job.e.job=null;
         const w=job.e.waiters||[];job.e.waiters=[];w.forEach(f=>f());
       }else{
-        if(outcome==='fail')sourceResult(srcName,false); // 空白是覆盖问题，不熔断该源
-        if(job.stage<job.chain.length-1){ // 降级下一源
+        if(outcome==='fail')familyResult(job.family,false); // 空白是覆盖问题，不算整源故障
+        if(outcome!=='blank'&&job.stage<job.chain.length-1){ // 网络失败同源换子域名重试；空白重试无意义，靠父级兜底
           job.stage++;
           setTimeout(()=>enqueueTile(job),40);
         }else{ // 全链失败：父级兜底先顶着，15秒后可重试
@@ -260,15 +267,16 @@ function pumpTiles(){
   }
 }
 /* 预取：走廊采样 + 封顶，返回进度回调 */
-function prefetchTiles(list,onProgress,prio,styleKey){
-  let done=0; const total=list.length||1;
+function prefetchTiles(list,onProgress,prio,styleKey,family){
+  let done=0;
   const seen=new Set(); const uniq=[];
-  for(const t of list){const k=tileKey(t.z,t.x,t.y,styleKey);if(!seen.has(k)){seen.add(k);uniq.push(t);}}
+  for(const t of list){const fam=family||tileFamilyForTile(t.z,t.x,t.y);const k=tileKey(t.z,t.x,t.y,styleKey,fam);
+    if(!seen.has(k)){seen.add(k);uniq.push({t,fam});}}
   if(!uniq.length){onProgress&&onProgress(1);return;}
-  uniq.forEach(t=>{
-    const e=tileCache.get(tileKey(t.z,t.x,t.y,styleKey));
+  uniq.forEach(({t,fam})=>{
+    const e=tileCache.get(tileKey(t.z,t.x,t.y,styleKey,fam));
     if(e&&e.ok){done++;onProgress&&onProgress(done/uniq.length);return;}
-    requestTile(t.z,t.x,t.y,prio==null?2:prio,()=>{done++;onProgress&&onProgress(done/uniq.length);},styleKey);
+    requestTile(t.z,t.x,t.y,prio==null?2:prio,()=>{done++;onProgress&&onProgress(done/uniq.length);},styleKey,fam);
   });
 }
 function tilesAround(lat,lng,z,radius){
@@ -302,6 +310,19 @@ class MapView{
     this.cv=canvas; this.ctx=canvas.getContext('2d');
     this.center={lat:31.2,lng:121.34}; this.zoom=9; this.rotation=0;
     this.anchorY=0.5; this.dirty=true; this.onDraw=null; this.styleKey=null; this._tileCb=()=>{this.dirty=true;}; // null=跟随飞行页图层选择
+    this.family=null; this.baseFamily=null; this.familyOverride=null; // 整屏单源：override=按出发地定源
+  }
+  resolveFamily(){ // 整屏单源判定：override(出发地) 或中心滞回；整源网络挂了才整屏切另一家族
+    if(!this.familyOverride){
+      const {lat,lng}=this.center;
+      if(!this.baseFamily)this.baseFamily=familyForPoint(lat,lng);
+      else if(this.baseFamily==='gaode'&&!pointInGaode(lat,lng,true))this.baseFamily='esri';
+      else if(this.baseFamily==='esri'&&pointInGaode(lat,lng,false))this.baseFamily='gaode';
+    }
+    let fam=this.familyOverride||this.baseFamily;
+    if(familyDown(fam))fam=fam==='gaode'?'esri':'gaode';
+    this.family=fam;
+    return fam;
   }
   resize(){
     const dpr=clamp(window.devicePixelRatio||1,1,2.5);
@@ -330,7 +351,9 @@ class MapView{
     // 追随旋转时自绘城市标注正向，优先保证有图，绝不整屏空白
     const effKey=sk;
     this.effKey=effKey;
-    ctx.fillStyle=sk==='day'||sk==='retro'?'#d9e2d4':sk==='nightflight'?'#1a2733':'#0b0e13'; ctx.fillRect(0,0,w,h);
+    const family=this.resolveFamily(); // 整屏一个图源家族，所有瓦片/父级兜底同源
+    const style0=STYLES[effKey]||STYLES.day;
+    ctx.fillStyle=style0.bg||'#0b0e13'; ctx.fillRect(0,0,w,h); // 底色贴合样式海洋色，缺图也不出色块
     ctx.imageSmoothingEnabled=true; try{ctx.imageSmoothingQuality='high';}catch(e){}
     // 高清：按 DPR 请求高一档 zoom 瓦片再缩小绘制（256瓦片不再被拉伸2-3倍发糊），只缩小不放大
     const z=clamp(Math.ceil(this.zoom+Math.log2(Math.min(dpr,2))),3,16), f=2**(this.zoom-z);
@@ -349,16 +372,21 @@ class MapView{
     let filter=style.filter;
     if(terrainOn) filter=(filter==='none'?'':filter+' ')+'contrast(1.18) saturate(1.25)';
     this.tileFilter=filter; // 滤镜预渲染进瓦片缓存，不再每帧对整屏 drawImage 套 filter
-    for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){
-      // 先铺最近的父级瓦片兜底（放大后高清没到/黑图时也永不全黑），再叠精确瓦片
-      let pz=z,px=tx,py=ty;
-      while(pz>3){
-        pz--; px=Math.floor(px/2); py=Math.floor(py/2);
-        const e=requestTile(pz,px,py,1,this._tileCb,effKey);
-        if(e&&e.ok){const s=TILE*2**(z-pz);ctx.drawImage(tileImage(e,effKey,filter),px*s,py*s,s,s);break;}
+    // 父级兜底整层先铺（同源同滤镜、逐级去重）：精确瓦片没到/覆盖外空白时，
+    // 底下是同源低 zoom 地图放大版，颜色统一，绝不露矩形色块/黑块
+    for(let pz=Math.max(3,z-4);pz<z;pz++){
+      const sh=z-pz, s=TILE*2**sh;
+      const ax0=Math.floor(x0/2**sh), ax1=Math.floor(x1/2**sh);
+      const ay0=Math.floor(y0/2**sh), ay1=Math.floor(y1/2**sh);
+      for(let ay=ay0;ay<=ay1;ay++)for(let ax=ax0;ax<=ax1;ax++){
+        const n=2**pz, wx=((ax%n)+n)%n;
+        if(ay<0||ay>=n)continue;
+        const e=requestTile(pz,wx,ay,1,this._tileCb,effKey,family);
+        if(e&&e.ok)ctx.drawImage(tileImage(e,effKey,filter),ax*s,ay*s,s+0.6,s+0.6);
       }
-      this.drawTile(z,tx,ty,effKey,filter);
     }
+    for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++)
+      this.drawTile(z,tx,ty,effKey,filter,family);
     ctx.restore();
     if(sk==='nightflight'){ // 夜航提亮：柔和蓝调罩层，陆地/海岸线不死黑
       const g=ctx.createLinearGradient(0,0,0,h);
@@ -368,10 +396,10 @@ class MapView{
     if(this.onDraw)this.onDraw(ctx,this);
     this.dirty=false;
   }
-  drawTile(z,x,y,effKey,filter){
+  drawTile(z,x,y,effKey,filter,family){
     const n=2**z, wx=((x%n)+n)%n;
     if(y<0||y>=n)return true;
-    const e=requestTile(z,wx,y,true,this._tileCb,effKey||this.styleKey);
+    const e=requestTile(z,wx,y,true,this._tileCb,effKey||this.styleKey,family||this.family);
     if(e&&e.ok){this.ctx.drawImage(tileImage(e,effKey||this.styleKey,filter),x*TILE,y*TILE,TILE+0.6,TILE+0.6);return true;}
     return false;
   }
@@ -536,9 +564,9 @@ function playIntro(){
   const warm=[...tilesAround(o.glat,o.glng,9,1),...tilesAround(o.glat,o.glng,10,1),
               ...tilesAround(o.glat,o.glng,11,1),...tilesAround(o.glat,o.glng,8,1)];
   let warmPct=0;
-  prefetchTiles(warm,p=>{warmPct=p;$('#intro-map-pct').textContent=`MAP ${Math.round(p*100)}% · TAP TO SKIP`;},3,'night');
+  prefetchTiles(warm,p=>{warmPct=p;$('#intro-map-pct').textContent=`MAP ${Math.round(p*100)}% · TAP TO SKIP`;},3,'night',familyForPoint(o.glat,o.glng));
   // 第二批（高清层）等结尾画面播完、浏览器空闲时再下，不与动画抢帧
-  const warm2=()=>prefetchTiles([...tilesAround(o.glat,o.glng,12,1),...tilesAround(o.glat,o.glng,11,2)],null,3,mapStyle);
+  const warm2=()=>prefetchTiles([...tilesAround(o.glat,o.glng,12,1),...tilesAround(o.glat,o.glng,11,2)],null,3,mapStyle,familyForPoint(o.glat,o.glng));
   if(window.requestIdleCallback)setTimeout(()=>requestIdleCallback(warm2,{timeout:2500}),3600);
   else setTimeout(warm2,3800);
   const t0=performance.now(); let finished=false;
@@ -615,7 +643,7 @@ function renderSwitchList(q){
       $('#switch-sheet').classList.add('hidden');
       renderHome(); toast(`出发机场已切换为${a.name}`);
       const hb=$('#home-airport-btn');hb.classList.remove('pop');void hb.offsetWidth;hb.classList.add('pop');
-      prefetchTiles([...tilesAround(a.glat,a.glng,9,2),...tilesAround(a.glat,a.glng,10,2),...tilesAround(a.glat,a.glng,11,1)],null,3,'night');
+      prefetchTiles([...tilesAround(a.glat,a.glng,9,2),...tilesAround(a.glat,a.glng,10,2),...tilesAround(a.glat,a.glng,11,1)],null,3,'night',familyForPoint(a.glat,a.glng));
     });
     list.appendChild(b);
   });
@@ -671,10 +699,11 @@ function enterPicker(){
   pickerCam.center={lat:o.glat,lng:o.glng};
   pickerCam.zoomDelta=0;
   pickerView.rotation=0; pickerView.anchorY=0.46;
+  pickerView.familyOverride=familyForPoint(o.glat,o.glng); // 整屏按出发地定源，拖到韩国也不拼布
   updateRuler(true);
   pickerCam.zoom=zoomForRange(pickerRangeKm);
   renderDestCards();
-  prefetchTiles([...tilesAround(o.glat,o.glng,9,2),...tilesAround(o.glat,o.glng,10,2)],null,3,'night');
+  prefetchTiles([...tilesAround(o.glat,o.glng,9,2),...tilesAround(o.glat,o.glng,10,2)],null,3,'night',pickerView.familyOverride);
   drawPicker();
 }
 /* 选机场可见地图区：顶部按钮与底部面板之间，范围圈贴合这块区域（不再缩到全国视角） */
@@ -927,7 +956,7 @@ function updateRuler(syncStrip){
   const end=()=>{dragging=false;rulerDragging=false;updateRuler(true);
     clearTimeout(candTimer);
     candTimer=setTimeout(()=>{const top=visibleAirports()[0];
-      if(top)prefetchTiles(tilesAround(top.a.glat,top.a.glng,11,1),null,3,'night');},350);};
+      if(top)prefetchTiles(tilesAround(top.a.glat,top.a.glng,11,1),null,3,'night',familyForPoint(origin().glat,origin().glng));},350);};
   ruler.addEventListener('pointerup',end);
   ruler.addEventListener('pointercancel',end);
 })();
@@ -965,6 +994,7 @@ function playExtend(){
   const dist=haversine(o,d);
   $('#ex-meta').textContent=`${o.city} → ${d.city} · ${Math.round(dist).toLocaleString()} km · ${state.durationMin} 分钟`;
   extendView.resize(); extendView.rotation=0; extendView.anchorY=0.44;
+  extendView.familyOverride=familyForPoint(o.glat,o.glng); // 跨界航线整屏按出发地定源
   const fit=fitZoom(o,d,extendView.w,extendView.h);
   const startZoom=Math.min(11,fit.zoom+2.6);
   extendView.center={lat:o.glat,lng:o.glng}; extendView.zoom=startZoom;
@@ -1051,7 +1081,7 @@ $('#btn-seat-next').addEventListener('click',()=>{
   const o=origin(), d=state.dest;
   startCorridorPrefetch(o,d); // 飞机划过+打印期间预取整段航线（同航线不重复下载）
   const fz=Math.round(followZoomForRoute(haversine(o,d)));
-  prefetchTiles([...tilesAround(o.glat,o.glng,fz,1),...tilesAround(o.glat,o.glng,fz-1,1)],null,2,mapStyle);
+  prefetchTiles([...tilesAround(o.glat,o.glng,fz,1),...tilesAround(o.glat,o.glng,fz-1,1)],null,2,mapStyle,familyForPoint(o.glat,o.glng));
   renderTicket(); show('ticket');
   const ticketEl=$('#ticket');
   ticketEl.classList.remove('printing','flyover');
@@ -1076,6 +1106,7 @@ function drawTicketMap(){
   if(state.screen!=='ticket')return;
   const o=origin(), d=state.dest; if(!d)return;
   ticketView.resize(); ticketView.rotation=0; ticketView.anchorY=0.34;
+  ticketView.familyOverride=familyForPoint(o.glat,o.glng);
   const fit=fitZoom(o,d,ticketView.w||innerWidth,ticketView.h||innerHeight);
   ticketView.center=fit.center; ticketView.zoom=fit.zoom;
   ticketView.onDraw=(ctx,view)=>{
@@ -1215,6 +1246,7 @@ function startFlight(){
   $('#flight-route-chip').textContent=`${origin().code} → ${state.dest.code}`;
   $('#flight3d-route').textContent=`${origin().code} → ${state.dest.code}`;
   $('#btn-refollow').classList.add('hidden');
+  flightView.baseFamily=familyForPoint(origin().glat,origin().glng); flightView.familyOverride=null;
   closePanels();
   show('flight');
   clearInterval(flightWatchdog);
