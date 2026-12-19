@@ -344,10 +344,12 @@ function unproject(x,y,z){
 class MapView{
   constructor(canvas){
     this.cv=canvas; this.ctx=canvas.getContext('2d');
-    this.center={lat:31.2,lng:121.34}; this.zoom=9; this.rotation=0;
+    this.center={lat:31.2,lng:121.34}; this.zoom=9; this.rotation=0; this.pitch=0;
     this.anchorY=0.5; this.dirty=true; this.onDraw=null; this.styleKey=null; this._tileCb=()=>{this.dirty=true;}; // null=跟随飞行页图层选择
     this.family=null; this.baseFamily=null; this.familyOverride=null; // 整屏单源：override=按出发地定源
+    this.amapCtl=null; this.amapOn=false; // v20 高德矢量引擎（amap.js），无 key 时恒为栅格
   }
+  attachAmap(hooks){ if(window.FFAmap)this.amapCtl=FFAmap.createController(this.cv,hooks); }
   resolveFamily(){ // 整屏单源判定：override(出发地) 或中心滞回；整源网络挂了才整屏切另一家族
     if(!this.familyOverride){
       const {lat,lng}=this.center;
@@ -369,8 +371,12 @@ class MapView{
     this.cv.width=Math.round(w*dpr); this.cv.height=Math.round(h*dpr);
     this.dirty=true;
   }
-  /* 世界像素 -> 屏幕坐标 */
+  /* 世界像素 -> 屏幕坐标（矢量引擎时经 lngLatToContainer 对齐旋转+俯仰） */
   toScreen(lat,lng){
+    if(this.amapOn&&this.amapCtl){
+      const p=this.amapCtl.toScreen(lat,lng);
+      if(p)return p;
+    }
     const z=clamp(Math.ceil(this.zoom),3,18), f=2**(this.zoom-z);
     const c=project(this.center.lat,this.center.lng,z), p=project(lat,lng,z);
     let dx=(p.x-c.x)*f, dy=(p.y-c.y)*f;
@@ -381,13 +387,33 @@ class MapView{
     if(!this.w)this.resize();
     if(!this.w)return;
     const {ctx,w,h,dpr}=this;
-    ctx.setTransform(dpr,0,0,dpr,0,0);
     const sk=this.styleKey||mapStyle;
+    const family=this.resolveFamily(); // 整屏一个图源家族，所有瓦片/父级兜底同源
+    /* v20 矢量引擎：有 key+SDK 就绪+高德覆盖区整屏用 AMap.Map（地名活字永不倒、
+       道路线条干净）；海外/无 key/加载失败整屏回退栅格，绝不混源拼布。
+       canvas 变透明叠加层：航线/飞机/黄牌动画照常，坐标经 lngLatToContainer 对齐。 */
+    const wantAmap=!!(this.amapCtl&&window.FFAmap&&FFAmap.shouldUse(family,FFAmap.ready(),FFAmap.configured()));
+    if(this.amapCtl)this.amapCtl.setActive(wantAmap);
+    this.amapOn=wantAmap;
+    if(this.amapOn){
+      const ok=this.amapCtl.sync({center:this.center,zoom:this.zoom,rotation:this.rotation,
+        pitch:this.pitch||0,anchorY:this.anchorY,styleKey:sk,terrain:terrainOn});
+      if(ok){
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+        ctx.clearRect(0,0,w,h);
+        const rotNormA=Math.atan2(Math.sin(this.rotation),Math.cos(this.rotation));
+        this.rotated=Math.abs(rotNormA)>0.03;
+        if(this.onDraw)this.onDraw(ctx,this);
+        this.dirty=false;
+        return;
+      }
+      this.amapOn=false; this.amapCtl.setActive(false); // 建图失败整屏回退栅格，不白屏
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);
     // 特色样式本质是滤镜变体，底图只用高德/Esri 兜底链（v11 移除 CARTO 水印源）；
     // 追随旋转时自绘城市标注正向，优先保证有图，绝不整屏空白
     const effKey=sk;
     this.effKey=effKey;
-    const family=this.resolveFamily(); // 整屏一个图源家族，所有瓦片/父级兜底同源
     // v15 根治地名倒置：旋转跟随时带注记瓦片的地名烧在图里随地图转（南向整屏倒字）。
     // 旋转一律无注记底图（同家族内：高德卫星/Esri影像）+自绘正向标注；
     // 北向上(rotation≈0)保留注记瓦片。样式滤镜照常套在无注记底图上。
@@ -920,14 +946,16 @@ function drawPickerMarkers(ctx,view){
   }
   ctx.restore();
 }
-function pickerTapSelect(clientX,clientY){
-  const rect=$('#picker-map').getBoundingClientRect();
-  const x=clientX-rect.left, y=clientY-rect.top;
+function pickerTapSelectXY(x,y){ // 容器像素坐标（栅格手势与高德 SDK click 共用）
   for(let i=pickerHit.length-1;i>=0;i--){ // 后绘的在上层，优先命中
     const r=pickerHit[i];
     if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h){selectDest(byCode[r.code]);return true;}
   }
   return false;
+}
+function pickerTapSelect(clientX,clientY){
+  const rect=$('#picker-map').getBoundingClientRect();
+  return pickerTapSelectXY(clientX-rect.left,clientY-rect.top);
 }
 function flightMinutes(o,a){return Math.round(haversine(o,a)/12.5)+25;}
 function renderDestCards(){
@@ -1398,6 +1426,9 @@ function flightLoop(){
     if(flight.follow){
       flightView.center={lat:gpos.lat,lng:gpos.lng};
       flight.panOffset={x:0,y:0};
+    }else if(flightView.amapOn&&flightView.amapCtl){
+      const c=flightView.amapCtl.getCenter(); // 矢量模式用户拖动后以 SDK 相机为准
+      if(c)flightView.center=c;
     }else{
       const c=project(gpos.lat,gpos.lng,flight.zoom);
       flightView.center=unproject(c.x-flight.panOffset.x,c.y-flight.panOffset.y,flight.zoom);
@@ -1405,6 +1436,7 @@ function flightLoop(){
     // 一镜到底俯冲：航线全景 -> 出发机场街道级 -> 跟随
     const diveT=clamp((performance.now()-flight.diveStart)/1600,0,1);
     const de=1-Math.pow(1-diveT,3);
+    flightView.pitch=flight.viewMode==='chase'?38*de:0; // 第三人称俯仰（仅矢量引擎生效，栅格忽略）
     if(diveT<1&&flight.follow){
       const fit=fitZoom(o,d,flightView.w||innerWidth,flightView.h||innerHeight);
       const mid=gcPoint(o,d,0.5), mg=wgs2gcj(mid.lat,mid.lng);
@@ -1423,7 +1455,7 @@ function flightLoop(){
     flightView.rotation=flight.viewMode==='chase'?-rad(brg)*de:0; // 航向朝上
     flightView.onDraw=(ctx,view)=>{
       drawRoute(ctx,view,o,d,prog,null,true);
-      if(view.rotated||(STYLES[mapStyle]&&STYLES[mapStyle].sat))drawFlightLabels(ctx,view,o,d); // 无注记底图时自绘正向地名
+      if(!view.amapOn&&(view.rotated||(STYLES[mapStyle]&&STYLES[mapStyle].sat)))drawFlightLabels(ctx,view,o,d); // 无注记底图时自绘正向地名；矢量引擎地名原生正向不叠加
       if(prog<0.16)drawAirportChip(ctx,view,o,false); // 出发牌起飞后淡出
       if(prog>0.8)drawAirportChip(ctx,view,d,true); // 目的地牌接近时才出现，不压航线/飞机
       const s=view.toScreen(gpos.lat,gpos.lng);
@@ -1680,11 +1712,13 @@ function screenToWorldDelta(dx,dy,rotation){
 }
 attachMapGestures($('#flight-map'),{
   onPan(dx,dy){
+    if(flightView.amapOn)return; // 矢量模式手势归 SDK 原生，见 attachAmap 钩子
     pauseFollow();
     const w=screenToWorldDelta(dx,dy,flightView.rotation);
     flight.panOffset.x+=w.x; flight.panOffset.y+=w.y;
   },
   onPinch(dz,mx,my,mdx,mdy){
+    if(flightView.amapOn)return;
     pauseFollow();
     const oldZoom=flight.zoom;
     flight.zoom=flight.zoomTarget=clamp(flight.zoom+dz,5,12.6);
@@ -1703,14 +1737,14 @@ function pauseFollow(){
   if(flight.follow){flight.follow=false;$('#btn-refollow').classList.remove('hidden');}
 }
 attachMapGestures($('#picker'),{
-  onInteract(on){pickerCam.interacting=on;},
+  onInteract(on){if(!pickerView.amapOn)pickerCam.interacting=on;},
   onPan(dx,dy){
-    if(!pickerCam.center)return;
+    if(pickerView.amapOn||!pickerCam.center)return; // 矢量模式手势归 SDK 原生
     const c=project(pickerCam.center.lat,pickerCam.center.lng,pickerCam.zoom);
     pickerCam.center=unproject(c.x-dx,c.y-dy,pickerCam.zoom);
   },
   onPinch(dz,mx,my,mdx,mdy){
-    if(!pickerCam.center)return;
+    if(pickerView.amapOn||!pickerCam.center)return;
     const oldZoom=pickerCam.zoom;
     pickerCam.zoom=clamp(pickerCam.zoom+dz,3,14);
     pickerCam.zoomDelta=clamp(pickerCam.zoom-zoomForRange(pickerRangeKm),-3,5);
@@ -1721,8 +1755,8 @@ attachMapGestures($('#picker'),{
     const wx=c.x+vx, wy=c.y+vy;
     pickerCam.center=unproject(k*wx-vx-(mdx||0),k*wy-vy-(mdy||0),pickerCam.zoom);
   },
-  onDoubleTap(){pickerCam.zoomDelta=clamp(pickerCam.zoomDelta+1,-3,5);vibrate(8);},
-  onTap(x,y){pickerTapSelect(x,y);},
+  onDoubleTap(){if(!pickerView.amapOn){pickerCam.zoomDelta=clamp(pickerCam.zoomDelta+1,-3,5);vibrate(8);}},
+  onTap(x,y){if(!pickerView.amapOn)pickerTapSelect(x,y);}, // 矢量模式点选走 SDK click
 },'.picker-bottom,.picker-head,.picker-zoom,.search-box,.search-results');
 $('#btn-picker-zoom-in').addEventListener('click',()=>{pickerCam.zoomDelta=clamp(pickerCam.zoomDelta+0.7,-3,5);});
 $('#btn-picker-zoom-out').addEventListener('click',()=>{pickerCam.zoomDelta=clamp(pickerCam.zoomDelta-0.7,-3,5);});
@@ -1996,5 +2030,33 @@ window.FF_refreshFromStore=function(){
   if(state.screen==='home')renderHome();
   if(state.screen==='archive')renderArchive();
 };
+/* v20 高德矢量引擎：有 key 才挂控制器并在开场动画期预加载 SDK（加载藏进已有等待），
+   无 key 时 amapCtl 恒空、四屏栅格引擎原样运行。手势归 SDK 原生，状态回同步到
+   pickerCam/flight，刻度尺/缩放按钮/回跟随仍走原状态通道。 */
+if(window.FFAmap&&FFAmap.configured()){
+  pickerView.attachAmap({gestures:true,
+    onGestureStart(){pickerCam.interacting=true;},
+    onGestureEnd(){
+      pickerCam.interacting=false;
+      const c=pickerView.amapCtl.getCenter(); if(c)pickerCam.center=c;
+      const z=pickerView.amapCtl.getZoom();
+      if(z!=null){pickerCam.zoom=z;pickerCam.zoomDelta=clamp(z-zoomForRange(pickerRangeKm),-3,5);}
+    },
+    onTap(x,y){pickerTapSelectXY(x,y);}});
+  extendView.attachAmap({gestures:false,
+    onTap(){if(state.screen==='extend')show('seat');}}); // 点任意处跳过延展动画
+  ticketView.attachAmap({gestures:false});
+  flightView.attachAmap({gestures:true,
+    onGestureStart(){pauseFollow();},
+    onGestureEnd(){
+      const z=flightView.amapCtl.getZoom();
+      if(z!=null)flight.zoom=flight.zoomTarget=clamp(z,5,12.6);
+    }});
+  FFAmap.onReady(()=>{
+    [pickerView,extendView,ticketView,flightView].forEach(v=>{v.dirty=true;});
+    if(state.screen==='ticket')drawTicketMap(); // 出票页停留时 SDK 到达即换矢量底图
+  });
+  FFAmap.load();
+}
 syncBadges(false);
 playIntro();

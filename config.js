@@ -7,4 +7,11 @@
 window.FF_CONFIG = {
   SUPABASE_URL: 'https://awmisoifmqxnwoudgjre.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_VFVRfJXmf6XWyrlcdjv9vA_ZeLC9a29', // publishable key，公开安全
+  /* 高德 JS API 2.0 矢量地图（v20）：填入后国内整屏换矢量夜图引擎，
+   * 海外/加载失败整屏回退现有栅格。key 与安全密钥在高德开放平台
+   * console.amap.com 创建「Web端(JS API)」应用后获得，步骤见 SETUP-AMAP.md。
+   * 两者都是前端公开值（靠域名白名单保护），填好后把域名
+   * shuhongwen073-star.github.io 加进 key 的域名白名单。留空=栅格引擎照常。 */
+  AMAP_KEY: '',
+  AMAP_SECURITY_CODE: '',
 };

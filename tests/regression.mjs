@@ -234,5 +234,67 @@ ok('说明含注册/SQL/复制两值/service_role警告',/supabase\.com/.test(se
 new Function(accountJs.replace(/'use strict';/,''));
 ok('account.js 语法可解析',true);
 
+// ---- 12. 高德矢量引擎（v20，无 key 回退栅格 / 海外回退 / 整屏切换）----
+const amap=require2(join(root,'amap.js')); // Node 下只导出纯逻辑
+const amapJs=readFileSync(join(root,'amap.js'),'utf8');
+const setupAmap=readFileSync(join(root,'SETUP-AMAP.md'),'utf8');
+// 样式映射：9 样式全覆盖、官方模板名、卫星走图层
+const OFFICIAL=['normal','dark','light','whitesmoke','fresh','grey','graffiti','macaron','blue','darkblue','wine'];
+ok('高德样式映射覆盖9样式',keys.every(k=>amap.AMAP_STYLES[k]));
+ok('高德样式全是官方模板',keys.every(k=>{
+  const m=amap.styleFor(k).mapStyle.match(/^amap:\/\/styles\/(\w+)$/);
+  return m&&OFFICIAL.includes(m[1]);
+}));
+ok('夜航=极夜蓝/夜间=幻影黑/日间=标准',amap.styleFor('nightflight').mapStyle==='amap://styles/darkblue'
+  &&amap.styleFor('night').mapStyle==='amap://styles/dark'
+  &&amap.styleFor('day').mapStyle==='amap://styles/normal');
+ok('卫星样式走 Satellite 图层',amap.styleFor('satellite').satellite===true
+  &&keys.filter(k=>k!=='satellite').every(k=>amap.styleFor(k).satellite===false)
+  &&/TileLayer\.Satellite/.test(amapJs)&&/TileLayer\.RoadNet/.test(amapJs));
+ok('未知样式回退夜航',amap.styleFor('nope')===amap.AMAP_STYLES.nightflight);
+// 旋转换算：canvas 弧度 -> AMap 顺时针角度
+ok('旋转换算 北向=0',amap.rotationDeg(0)===0);
+ok('旋转换算 航向东北45°地图逆时针45',amap.rotationDeg(-Math.PI/4)===315);
+ok('旋转换算 航向正南地图转180',amap.rotationDeg(-Math.PI)===180);
+ok('旋转换算 归一化[0,360)',amap.rotationDeg(Math.PI*3)===180&&amap.rotationDeg(-Math.PI*2.5)===270);
+// 配置判定与引擎切换矩阵
+ok('无 key 未配置',amap.configured({AMAP_KEY:''})===false&&amap.configured({})===false);
+ok('短 key 未配置',amap.configured({AMAP_KEY:'abc'})===false);
+ok('正常 key 已配置',amap.configured({AMAP_KEY:'0123456789abcdef0123456789abcdef'})===true);
+ok('引擎矩阵:国内+就绪+有key=矢量',amap.shouldUse('gaode',true,true)===true);
+ok('引擎矩阵:海外整屏回退栅格',amap.shouldUse('esri',true,true)===false);
+ok('引擎矩阵:无key回退栅格',amap.shouldUse('gaode',true,false)===false);
+ok('引擎矩阵:SDK未就绪回退栅格',amap.shouldUse('gaode',false,true)===false);
+// 加载与回退机制
+ok('安全密钥在 SDK 加载前设置',amapJs.indexOf('_AMapSecurityConfig')<amapJs.indexOf('webapi.amap.com/maps'));
+ok('SDK 加载超时回退',/setTimeout\(\(\) => finish\(false\), 9000\)/.test(amapJs)&&/loadState = 'failed'/.test(amapJs));
+ok('config 留 AMAP_KEY/安全密钥空位',/AMAP_KEY:\s*''/.test(configJs)&&/AMAP_SECURITY_CODE:\s*''/.test(configJs));
+ok('脚本顺序 config→amap→app',html.indexOf('config.js')<html.indexOf('amap.js')
+  &&html.indexOf('amap.js')<html.indexOf('app.js'));
+ok('SW 外壳含 amap.js',/'amap\.js'/.test(sw));
+// MapView 集成：整屏判定/叠加层对齐/建图失败回退
+ok('draw 整屏引擎判定(shouldUse+family)',/FFAmap\.shouldUse\(family,FFAmap\.ready\(\),FFAmap\.configured\(\)\)/.test(app));
+ok('建图失败整屏回退栅格',/建图失败整屏回退栅格/.test(app)&&/this\.amapCtl\.setActive\(false\)/.test(app));
+ok('叠加层坐标经 lngLatToContainer 对齐',/lngLatToContainer/.test(amapJs)&&/this\.amapCtl\.toScreen\(lat,lng\)/.test(app));
+ok('矢量模式 canvas 透明叠加+手势归 SDK',/clearRect\(0,0,w,h\)/.test(app)&&/canvas\.style\.pointerEvents = on \? 'none'/.test(amapJs));
+ok('相机同步 rotation/pitch/zoom/center',/setRotation\(rotationDeg/.test(amapJs)
+  &&/setPitch\(state\.pitch/.test(amapJs)&&/setZoomAndCenter\(state\.zoom/.test(amapJs));
+ok('锚点偏移 containerToLngLat',/containerToLngLat/.test(amapJs)&&/anchorY - 0\.5/.test(amapJs));
+ok('飞行第三人称俯仰38°',/flightView\.pitch=flight\.viewMode==='chase'\?38\*de:0/.test(app));
+ok('矢量模式不叠自绘地名',/!view\.amapOn&&\(view\.rotated/.test(app));
+ok('四屏挂控制器+开场预加载',/pickerView\.attachAmap/.test(app)&&/extendView\.attachAmap/.test(app)
+  &&/ticketView\.attachAmap/.test(app)&&/flightView\.attachAmap/.test(app)&&/FFAmap\.load\(\)/.test(app));
+ok('SDK 手势状态回同步 pickerCam/flight',/pickerCam\.zoomDelta=clamp\(z-zoomForRange/.test(app)
+  &&/flight\.zoom=flight\.zoomTarget=clamp\(z,5,12\.6\)/.test(app));
+ok('自定义手势矢量模式让路',/if\(pickerView\.amapOn/.test(app)&&/if\(flightView\.amapOn\)return/.test(app));
+ok('选机场点选容器像素共用',/pickerTapSelectXY/.test(app)&&/onTap\(x,y\)\{pickerTapSelectXY\(x,y\);\}/.test(app));
+ok('地形开关矢量模式叠建筑层',/setFeatures\(terrain \? \['bg', 'point', 'road', 'building'\]/.test(amapJs));
+ok('host 层在 canvas 下+值机虚化同步',/\.amap-host\{position:absolute;inset:0;z-index:0/.test(readFileSync(join(root,'style.css'),'utf8'))
+  &&/#ticket\.checked-bg \.amap-host/.test(readFileSync(join(root,'style.css'),'utf8')));
+ok('开通说明含控制台/Web端JS API/白名单/安全密钥',/console\.amap\.com/.test(setupAmap)
+  &&/Web端（JS API）/.test(setupAmap)&&/域名白名单/.test(setupAmap)&&/安全密钥/.test(setupAmap));
+new Function(amapJs.replace(/'use strict';/,''));
+ok('amap.js 语法可解析',true);
+
 console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
 if(fail){console.log('失败:',fails.join(' | '));process.exit(1);}
