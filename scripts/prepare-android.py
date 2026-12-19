@@ -47,8 +47,23 @@ if styles.exists():
         )
         styles.write_text(s, encoding="utf-8")
 
-# Launcher icons at every density from the existing 512px icon
-src = Image.open(root / "icon-512.png").convert("RGBA")
+# Launcher icons at every density from the existing 512px icon.
+# The repo copy of icon-*.png may be base64 text (pushed via text API);
+# detect and decode so CI works either way, and repair the web assets.
+import base64
+import io
+
+def load_icon(path):
+    raw = path.read_bytes()
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raw = base64.b64decode(raw)
+        path.write_bytes(raw)
+    return Image.open(io.BytesIO(raw)).convert("RGBA")
+
+src = load_icon(root / "icon-512.png")
+load_icon(root / "icon-192.png")
+for asset in (root / "android/app/src/main/assets/public").glob("icon-*.png"):
+    load_icon(asset)
 densities = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 res = root / "android/app/src/main/res"
 for name, size in densities.items():
