@@ -108,17 +108,22 @@ function resetFlightStyle(){
    同一滤镜套卫星图几乎无色（紫罗 hue-rotate 对灰色城市影像≈没变；夜间 invert
    套暗卫星图反而变浅灰）。每种样式双配方：filter=注记图，filterSat=卫星图
    （sepia 先注入色度再 hue-rotate 到目标色相，灰影像也染得上）。
-   bg/bgSat 同理分开，加载期底色与最终色调一致。回归见 tests/regression.mjs。 */
+   bg/bgSat 同理分开，加载期底色与最终色调一致。回归见 tests/regression.mjs。
+   v19 观感根治：v16 filterSat 只是压暗/染色卫星影像，夜间与卫星图几乎一样（用户真机否决）。
+   旋转跟随无注记底图只有卫星层，filterSat 改「先 grayscale 去掉卫星彩色质感，
+   再 sepia+hue-rotate 统一染色」把影像转成对应风格：夜间=深蓝灰夜图（道路亮、地面暗、
+   水体最暗；实测 invert 反相会让道路变暗、水体变亮，不用）、日间=浅色街图、
+   夜航=饱和深蓝（与夜间低饱和蓝灰可区分）、其余色调再加强一档。像素断言见回归第 2 节。 */
 const STYLES={
-  nightflight:{label:'夜航·地名正向', filter:'brightness(0.94) contrast(1.12) saturate(1.05)', filterSat:'brightness(0.94) contrast(1.12) saturate(1.05)', sat:true, sw:'linear-gradient(135deg,#0d1622,#2c4a63)', bg:'#16222e', bgSat:'#16222e'},
-  day:      {label:'日间', filter:'none', filterSat:'brightness(1.28) saturate(0.45) contrast(0.9)', labels:true, sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)', bg:'#d9e2d4', bgSat:'#8b948c'},
-  night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.94) contrast(1.12)', filterSat:'brightness(0.52) saturate(0.55) contrast(1.18) hue-rotate(12deg)', labels:true, sw:'linear-gradient(135deg,#101a2a,#274b63)', bg:'#101c28', bgSat:'#0d141c'},
+  nightflight:{label:'夜航·地名正向', filter:'brightness(0.94) contrast(1.12) saturate(1.05)', filterSat:'grayscale(0.8) brightness(0.62) contrast(1.3) sepia(0.7) hue-rotate(178deg) saturate(2.1)', sat:true, sw:'linear-gradient(135deg,#0d1622,#2c4a63)', bg:'#16222e', bgSat:'#16222e'},
+  day:      {label:'日间', filter:'none', filterSat:'grayscale(0.85) brightness(1.42) contrast(0.78) sepia(0.15) hue-rotate(160deg) saturate(0.7)', labels:true, sw:'linear-gradient(135deg,#f3efe4,#cfe3d2)', bg:'#d9e2d4', bgSat:'#b9c0be'},
+  night:    {label:'夜间', filter:'invert(0.92) hue-rotate(185deg) saturate(0.55) brightness(0.94) contrast(1.12)', filterSat:'grayscale(1) brightness(0.6) contrast(1.35) sepia(0.5) hue-rotate(178deg) saturate(0.9)', labels:true, sw:'linear-gradient(135deg,#101a2a,#274b63)', bg:'#101c28', bgSat:'#0d141c'},
   satellite:{label:'卫星', filter:'none', filterSat:'none', sat:true, sw:'linear-gradient(135deg,#2c4a2e,#7a9a5b)', bg:'#1a2420', bgSat:'#1a2420'},
-  retro:    {label:'复古', filter:'sepia(0.65) saturate(0.75) contrast(0.95) brightness(1.03)', filterSat:'sepia(0.85) saturate(0.9) contrast(0.95) brightness(1.05)', labels:true, sw:'linear-gradient(135deg,#e8d9b8,#c9a86a)', bg:'#e3d5b8', bgSat:'#6b5f4a'},
-  ocean:    {label:'海蓝', filter:'sepia(0.22) hue-rotate(168deg) saturate(1.35)', filterSat:'sepia(0.55) hue-rotate(175deg) saturate(1.6)', labels:true, sw:'linear-gradient(135deg,#bfe0f2,#5b93b8)', bg:'#bcd9ea', bgSat:'#33566e'},
-  forest:   {label:'森绿', filter:'sepia(0.18) hue-rotate(48deg) saturate(1.4)', filterSat:'sepia(0.5) hue-rotate(55deg) saturate(1.6)', labels:true, sw:'linear-gradient(135deg,#cdeac8,#3d8b4f)', bg:'#cfe6cc', bgSat:'#2e4a34'},
-  sunset:   {label:'日落', filter:'sepia(0.4) hue-rotate(-22deg) saturate(1.5) brightness(1.02)', filterSat:'sepia(0.75) hue-rotate(-28deg) saturate(1.9) brightness(1.03)', labels:true, sw:'linear-gradient(135deg,#f6c48d,#e07a4a)', bg:'#f2cf9f', bgSat:'#6e4a33'},
-  violet:   {label:'紫罗', filter:'sepia(0.28) hue-rotate(228deg) saturate(1.35) brightness(0.98)', filterSat:'sepia(0.7) hue-rotate(235deg) saturate(1.7) brightness(0.98)', labels:true, sw:'linear-gradient(135deg,#d9c8f2,#7a5ba6)', bg:'#d8c9ee', bgSat:'#453a5e'},
+  retro:    {label:'复古', filter:'sepia(0.65) saturate(0.75) contrast(0.95) brightness(1.03)', filterSat:'grayscale(0.4) sepia(0.95) saturate(1.15) contrast(0.98) brightness(1.06)', labels:true, sw:'linear-gradient(135deg,#e8d9b8,#c9a86a)', bg:'#e3d5b8', bgSat:'#8a7a5c'},
+  ocean:    {label:'海蓝', filter:'sepia(0.22) hue-rotate(168deg) saturate(1.35)', filterSat:'grayscale(0.45) sepia(0.8) hue-rotate(172deg) saturate(2.1)', labels:true, sw:'linear-gradient(135deg,#bfe0f2,#5b93b8)', bg:'#bcd9ea', bgSat:'#4a7292'},
+  forest:   {label:'森绿', filter:'sepia(0.18) hue-rotate(48deg) saturate(1.4)', filterSat:'grayscale(0.45) sepia(0.75) hue-rotate(52deg) saturate(2.1)', labels:true, sw:'linear-gradient(135deg,#cdeac8,#3d8b4f)', bg:'#cfe6cc', bgSat:'#40603e'},
+  sunset:   {label:'日落', filter:'sepia(0.4) hue-rotate(-22deg) saturate(1.5) brightness(1.02)', filterSat:'grayscale(0.4) sepia(0.95) hue-rotate(-30deg) saturate(2.4) brightness(1.04)', labels:true, sw:'linear-gradient(135deg,#f6c48d,#e07a4a)', bg:'#f2cf9f', bgSat:'#8a5f45'},
+  violet:   {label:'紫罗', filter:'sepia(0.28) hue-rotate(228deg) saturate(1.35) brightness(0.98)', filterSat:'grayscale(0.45) sepia(0.9) hue-rotate(232deg) saturate(2.3) brightness(0.97)', labels:true, sw:'linear-gradient(135deg,#d9c8f2,#7a5ba6)', bg:'#d8c9ee', bgSat:'#5e4a78'},
 };
 /* 样式×模式渲染决策（纯函数，回归矩阵直接测它）：旋转跟随一律无注记 sat 底图
    +filterSat 配方；北向上按样式自身图层。地形开关只叠加对比/饱和，不改色相。 */
@@ -461,26 +466,27 @@ function drawRoute(ctx,view,a,b,progress,color,flow){
   }
   ctx.restore();
 }
+/* 修长客机剪影（v19，用户嫌旧图标臃肿）：100×100 机头朝上，机身宽仅 10、
+   后掠翼翼尖小弦长、尾翼比例协调。全站共用同一条路径：飞行页/选机场 canvas
+   drawPlane + index.html 登机牌弧线/舱门页/出票划过 SVG（d 字符串一致，回归断言）。 */
+const PLANE_PATH='M50 2 C53 8 55 16 55 26 L55 38 L94 66 Q96 68 95.5 70.5 L55 58 L55 79 L73 91 Q74.5 92.5 73.5 94 L55 89 L55 95 Q55 98 50 98 Q45 98 45 95 L45 89 L26.5 94 Q25.5 92.5 27 91 L45 79 L45 58 L4.5 70.5 Q4 68 6 66 L45 38 L45 26 C45 16 47 8 50 2 Z';
+const planePath2D=typeof Path2D!=='undefined'?new Path2D(PLANE_PATH):null;
 function drawPlane(ctx,x,y,angle,size,color){
-  // 光晕：任何底图上飞机都醒目
-  const halo=ctx.createRadialGradient(x,y,2,x,y,size*1.15);
-  halo.addColorStop(0,'rgba(255,255,255,.34)');halo.addColorStop(.55,'rgba(255,220,140,.13)');halo.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.save();ctx.fillStyle=halo;ctx.beginPath();ctx.arc(x,y,size*1.15,0,Math.PI*2);ctx.fill();ctx.restore();
-  ctx.save(); ctx.translate(x,y); ctx.rotate(angle);
+  // 细腻光晕：任何底图上飞机都醒目，但不糊成一团
+  const halo=ctx.createRadialGradient(x,y,2,x,y,size*.85);
+  halo.addColorStop(0,'rgba(255,255,255,.26)');halo.addColorStop(.55,'rgba(255,220,140,.09)');halo.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.save();ctx.fillStyle=halo;ctx.beginPath();ctx.arc(x,y,size*.85,0,Math.PI*2);ctx.fill();ctx.restore();
+  ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.scale(size/100,size/100); ctx.translate(-50,-50);
   ctx.fillStyle=color||'#ffffff';
-  ctx.shadowColor='rgba(0,0,0,.55)'; ctx.shadowBlur=14; ctx.shadowOffsetY=5;
-  const s=size/2;
-  ctx.beginPath();
-  ctx.moveTo(0,-s); ctx.quadraticCurveTo(s*.22,-s*.4,s*.22,s*.05);
-  ctx.lineTo(s,s*.62); ctx.lineTo(s,s*.86); ctx.lineTo(s*.24,s*.62);
-  ctx.lineTo(s*.24,s*.88); ctx.lineTo(s*.52,s); ctx.lineTo(s*.52,s*1.14);
-  ctx.lineTo(0,s*1.02); ctx.lineTo(-s*.52,s*1.14); ctx.lineTo(-s*.52,s);
-  ctx.lineTo(-s*.24,s*.88); ctx.lineTo(-s*.24,s*.62); ctx.lineTo(-s,s*.86);
-  ctx.lineTo(-s,s*.62); ctx.lineTo(-s*.22,s*.05);
-  ctx.quadraticCurveTo(-s*.22,-s*.4,0,-s);
-  ctx.closePath(); ctx.fill();
+  ctx.shadowColor='rgba(0,0,0,.5)'; ctx.shadowBlur=18; ctx.shadowOffsetY=7;
+  ctx.fill(planePath2D);
   ctx.shadowColor='transparent';
-  ctx.strokeStyle='rgba(10,16,24,.45)'; ctx.lineWidth=1.4; ctx.stroke(); // 白机身在亮底图上也看得清
+  ctx.strokeStyle='rgba(10,16,24,.35)'; ctx.lineWidth=1.6; ctx.stroke(planePath2D); // 白机身在亮底图上也看得清
+  // 发动机短舱 + 驾驶舱窗：小细节不臃肿
+  ctx.fillStyle='rgba(10,16,24,.16)';
+  for(const ex of [27,73]){ctx.beginPath();ctx.ellipse(ex,61,3.4,6.5,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='rgba(10,16,24,.45)';
+  ctx.beginPath();ctx.ellipse(50,13,2.6,4.2,0,0,Math.PI*2);ctx.fill();
   ctx.restore();
 }
 function drawAirportChip(ctx,view,a,highlight){

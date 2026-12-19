@@ -40,6 +40,9 @@ function applyFilter(px,filter){
     else if(name==='saturate'){const M=[[.213+.787*v,.715-.715*v,.072-.072*v],
       [.213-.213*v,.715+.285*v,.072-.072*v],[.213-.213*v,.715-.715*v,.072+.928*v]];
       [r,g,b]=M.map(row=>row[0]*r+row[1]*g+row[2]*b);}
+    else if(name==='grayscale'){const s=1-v,M=[[.213+.787*s,.715-.715*s,.072-.072*s],
+      [.213-.213*s,.715+.285*s,.072-.072*s],[.213-.213*s,.715-.715*s,.072+.928*s]];
+      [r,g,b]=M.map(row=>row[0]*r+row[1]*g+row[2]*b);}
     else if(name==='brightness'){r*=v;g*=v;b*=v;}
     else if(name==='contrast'){r=(r-.5)*v+.5;g=(g-.5)*v+.5;b=(b-.5)*v+.5;}
     else if(name==='invert'){r+=(1-2*r)*v;g+=(1-2*g)*v;b+=(1-2*b)*v;}
@@ -78,7 +81,7 @@ const tint={
   retro:{sat:p=>p[0]>p[1]&&p[1]>p[2]&&p[0]-p[2]>=20, std:p=>p[0]>=p[1]&&p[1]>p[2], satPx:SAT.gray,stdPx:STD.land},
   night:{sat:p=>lum(p)<60, std:p=>lum(p)<60, satPx:SAT.gray,stdPx:STD.land},
   day:{sat:p=>lum(p)>lum(SAT.gray)+15, std:p=>lum(p)>200, satPx:SAT.gray,stdPx:STD.land},
-  nightflight:{sat:p=>lum(p)<lum(SAT.gray)&&lum(p)>70, std:p=>lum(p)<lum(STD.land), satPx:SAT.gray,stdPx:STD.land},
+  nightflight:{sat:p=>lum(p)<lum(SAT.gray)&&lum(p)>40, std:p=>lum(p)<lum(STD.land), satPx:SAT.gray,stdPx:STD.land},
 };
 for(const [k,t] of Object.entries(tint)){
   const ps=applyFilter(t.satPx,STYLES[k].filterSat), pd=applyFilter(t.stdPx,STYLES[k].filter);
@@ -88,6 +91,38 @@ for(const [k,t] of Object.entries(tint)){
 // 旧紫罗配方在卫星灰上≈无变化（根因留档，防回退到纯 hue-rotate）
 const oldViolet=applyFilter(SAT.gray,'hue-rotate(72deg) saturate(1.15)');
 ok('根因留档:旧紫罗对卫星灰近乎无色',Math.abs(oldViolet[2]-oldViolet[1])<10,JSON.stringify(oldViolet));
+
+// ---- 2b. v19 观感：filterSat 必须把卫星影像转成风格，不是压暗（用户真机否决夜间≈卫星）----
+const satOf=p=>Math.max(...p)-Math.min(...p);
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+const ROAD=[170,170,165];
+const nGray=applyFilter(SAT.gray,STYLES.night.filterSat), nGreen=applyFilter(SAT.green,STYLES.night.filterSat),
+      nWater=applyFilter(SAT.water,STYLES.night.filterSat), nRoad=applyFilter(ROAD,STYLES.night.filterSat);
+ok('夜间卫星底图:地面深蓝灰低饱和',lum(nGray)<60&&satOf(nGray)<=15&&nGray[2]>=nGray[0],JSON.stringify(nGray));
+ok('夜间卫星底图:绿地去色无卫星彩色质感',satOf(nGreen)<=15&&lum(nGreen)<45,JSON.stringify(nGreen));
+ok('夜间卫星底图:道路亮于地面',lum(nRoad)>lum(nGray)+35,`${lum(nRoad)} vs ${lum(nGray)}`);
+ok('夜间卫星底图:水体最暗',lum(nWater)<lum(nGray)&&lum(nWater)<30,JSON.stringify(nWater));
+const dGray=applyFilter(SAT.gray,STYLES.day.filterSat), dRoad=applyFilter(ROAD,STYLES.day.filterSat);
+ok('日间卫星底图:浅色街图亮度',lum(dGray)>135&&satOf(dGray)<=20,JSON.stringify(dGray));
+ok('日间卫星底图:道路更亮不爆白',lum(dRoad)>lum(dGray)+40&&lum(dRoad)<245,JSON.stringify(dRoad));
+const nfGray=applyFilter(SAT.gray,STYLES.nightflight.filterSat);
+ok('夜航卫星底图:饱和深蓝与夜间可区分',nfGray[2]-nfGray[0]>=15&&satOf(nfGray)>=satOf(nGray)+10&&dist(nfGray,nGray)>=15,
+  `${JSON.stringify(nfGray)} vs ${JSON.stringify(nGray)}`);
+for(const k of ['retro','ocean','forest','sunset','violet']){
+  // 城市灰地面与原图色差 + 结果饱和度（同色相地物如森绿对植被色差天然小，不作门槛）
+  const q=applyFilter(SAT.gray,STYLES[k].filterSat);
+  ok(`${STYLES[k].label} 卫星底图与原图色差一眼可辨`,dist(q,SAT.gray)>=35&&satOf(q)>=45,
+    `${JSON.stringify(q)} diff=${Math.round(dist(q,SAT.gray))} sat=${satOf(q)}`);
+}
+ok('夜间/日间/夜航与卫星原图色差',Math.min(dist(nGray,SAT.gray),dist(dGray,SAT.gray),dist(nfGray,SAT.gray))>=60);
+
+// ---- 2c. v19 修长飞机图标全站同一路径 ----
+const planeD=app.match(/const PLANE_PATH='([^']+)'/)?.[1]||'';
+ok('飞机路径定义在 app.js',planeD.startsWith('M50 2'));
+ok('登机牌/舱门/出票划过 SVG 与 canvas 同一路径',(html.split(planeD).length-1)===3,
+  String(html.split(planeD).length-1));
+ok('drawPlane 用 Path2D 共用路径',/new Path2D\(PLANE_PATH\)/.test(app)&&/ctx\.fill\(planePath2D\)/.test(app));
+ok('机身窄(半宽5/100,旧版11)',/L55 38 L94 66/.test(planeD)&&/L45 38/.test(planeD));
 
 // ---- 3. 整屏单源 / 拼布 / 色块 ----
 ok('家族判定 上海=高德',env.familyForPoint(31.2,121.34)==='gaode');
