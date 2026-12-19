@@ -1775,6 +1775,7 @@ $('#btn-picker-recenter').addEventListener('click',()=>{
       mapStyle=key;
       $$('.layer-item').forEach(el=>el.classList.toggle('on',el.dataset.style===key));
       flightView.dirty=true; vibrate(8);
+      if(window.FF_engineStatus)window.FF_engineStatus(); // 状态行同步当前 style 编号
     });
     grid.appendChild(b);
   });
@@ -2060,7 +2061,10 @@ if(vecEngine){
     const el=document.getElementById('engine-status'); if(!el)return;
     const st=vecEngine.status?vecEngine.status():{state:'?',error:''};
     const name=st.engine==='tencent'?'腾讯矢量':st.engine==='amap'?'高德矢量':'矢量';
-    el.textContent = st.state==='ready' ? ('地图引擎：'+name+' ✓（国内整屏矢量，海外回退栅格）')
+    // v24: 附带当前图层对应的 style 编号,真机核对槽位假设(经典=style1/微信深色=style2)
+    const sid=vecEngine.slotId?vecEngine.slotId(mapStyle,window.FF_CONFIG):null;
+    const styleTag=' · 当前'+((STYLES[mapStyle]||{}).label||mapStyle)+' '+(sid||'卫星底图');
+    el.textContent = st.state==='ready' ? ('地图引擎：'+name+' ✓（国内整屏矢量，海外回退栅格）'+styleTag)
       : st.state==='loading' ? ('地图引擎：'+name+'加载中…（第'+st.attempts+'次）')
       : ('地图引擎：栅格回退（'+name+'未生效：'+(st.error||st.state)+'，尝试'+st.attempts+'次）');
   };

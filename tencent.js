@@ -1,5 +1,5 @@
 'use strict';
-/* 专注飞行 ALeft Focus — 腾讯地图 JavaScript API GL 矢量引擎（v21）
+/* 专注飞行 ALeft Focus — 腾讯地图 JavaScript API GL 矢量引擎（v21，v24 按实际绑定调槽位）
  * 背景：栅格卫星图染色到不了参考应用（Petal Maps）的矢量夜图效果；高德 JS API
  * 实名认证卡住，改试腾讯位置服务。TMap.Map 矢量底图：地名/POI 活字旋转正向、
  * setRotation 跟随航向（官方文档：顺时针为正，与高德一致）、setPitch 俯仰（0~80）。
@@ -9,26 +9,28 @@
  * - 航线/飞机/机场黄牌保留 canvas 叠加层（动画是 DOM Marker 做不到的），
  *   坐标经 map.projectToContainer 对齐旋转+俯仰（官方 API）。
  * - 个性化样式：mapStyleId 只能用控制台与 key 绑定的 style[编号] 槽位
- *   （官方模板：经典/墨渊深色/白浅浅色/烟翠绿意，一个 key 最多绑 3 个）。
- *   九样式映射到 dark/light/green 三槽位+卫星底图，槽位可在 config.js 改，
- *   绑定方法见 SETUP-TENCENT.md。未绑定的槽位由 SDK 回退默认经典样式。
+ *   （一个 key 最多绑 3 个）。用户实际绑定（v24 截图确认）：经典+微信深色。
+ *   编号假设：官方文档称绑定的两套样式 ID 为 style1/style2（控制台列表顺序），
+ *   且第一个样式不可删除（默认经典）；截图经典在前、微信深色在后，
+ *   故 style1=经典、style2=微信深色。九样式映射到 dark/light/green 三槽位
+ *   +卫星底图（海蓝/森绿的 green 暂指经典），槽位可在 config.js 改。
  * 纯逻辑（样式映射/旋转换算/配置判定）导出给 tests/regression.mjs 断言。 */
 (function (global) {
 
   /* ---------- 纯逻辑（可测） ---------- */
-  // 九种图层样式 -> 腾讯样式槽位（dark=墨渊 / light=白浅或经典 / green=烟翠）+ 卫星底图
+  // 九种图层样式 -> 腾讯样式槽位（dark=微信深色 style2 / light=经典 style1 / green=暂用经典 style1）+ 卫星底图
   const TENCENT_STYLES = {
-    nightflight: { slot: 'dark', satellite: false },  // 夜航 -> 墨渊深色
-    day:         { slot: 'light', satellite: false }, // 日间 -> 白浅/经典
-    night:       { slot: 'dark', satellite: false },  // 夜间 -> 墨渊深色
+    nightflight: { slot: 'dark', satellite: false },  // 夜航 -> 微信深色
+    day:         { slot: 'light', satellite: false }, // 日间 -> 经典
+    night:       { slot: 'dark', satellite: false },  // 夜间 -> 微信深色
     satellite:   { slot: null, satellite: true },     // 卫星底图+路网
     retro:       { slot: 'light', satellite: false }, // 复古 -> 浅色槽位
-    ocean:       { slot: 'green', satellite: false }, // 海蓝 -> 烟翠（绿意偏青）
-    forest:      { slot: 'green', satellite: false }, // 森绿 -> 烟翠
+    ocean:       { slot: 'green', satellite: false }, // 海蓝 -> 暂用经典（未绑独立槽位）
+    forest:      { slot: 'green', satellite: false }, // 森绿 -> 暂用经典（未绑独立槽位）
     sunset:      { slot: 'dark', satellite: false },  // 日落 -> 深色槽位
     violet:      { slot: 'dark', satellite: false },  // 紫罗 -> 深色槽位
   };
-  const DEFAULT_SLOTS = { dark: 'style1', light: 'style2', green: 'style3' };
+  const DEFAULT_SLOTS = { dark: 'style2', light: 'style1', green: 'style1' }; // v24 实际绑定:经典=style1 微信深色=style2
   function styleFor(styleKey) {
     return TENCENT_STYLES[styleKey] || TENCENT_STYLES.nightflight;
   }

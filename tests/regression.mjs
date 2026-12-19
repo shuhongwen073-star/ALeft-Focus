@@ -313,10 +313,12 @@ ok('腾讯卫星样式走卫星底图',tencent.styleFor('satellite').satellite==
   &&keys.filter(k=>k!=='satellite').every(k=>tencent.styleFor(k).satellite===false)
   &&/type: 'satellite', features: \['base', 'road'\]/.test(tencentJs));
 ok('腾讯未知样式回退夜航',tencent.styleFor('nope')===tencent.TENCENT_STYLES.nightflight);
-ok('默认槽位 style1/2/3',tencent.slotId('night',{})==='style1'
-  &&tencent.slotId('day',{})==='style2'&&tencent.slotId('forest',{})==='style3'
-  &&tencent.slotId('satellite',{})===null);
-ok('槽位可由 config 覆盖',tencent.slotId('night',{TENCENT_STYLE_SLOTS:{dark:'style2'}})==='style2');
+ok('v24默认槽位 经典style1/微信深色style2',tencent.slotId('night',{})==='style2'
+  &&tencent.slotId('nightflight',{})==='style2'&&tencent.slotId('sunset',{})==='style2'
+  &&tencent.slotId('violet',{})==='style2'&&tencent.slotId('day',{})==='style1'
+  &&tencent.slotId('retro',{})==='style1'&&tencent.slotId('ocean',{})==='style1'
+  &&tencent.slotId('forest',{})==='style1'&&tencent.slotId('satellite',{})===null);
+ok('槽位可由 config 覆盖',tencent.slotId('night',{TENCENT_STYLE_SLOTS:{dark:'style3'}})==='style3');
 // 旋转换算：官方 MapOptions rotation 顺时针为正，与高德同向
 ok('腾讯旋转换算 北向=0 东北45=315 正南=180',tencent.rotationDeg(0)===0
   &&tencent.rotationDeg(-Math.PI/4)===315&&tencent.rotationDeg(-Math.PI)===180);
@@ -332,13 +334,13 @@ ok('腾讯引擎矩阵:SDK未就绪回退栅格',tencent.shouldUse('gaode',false
 ok('腾讯 SDK 官方加载地址',/map\.qq\.com\/api\/gljs\?v=1\.exp&key=/.test(tencentJs));
 ok('腾讯 SDK 加载超时回退',/20000/.test(tencentJs)
   &&/loadState = 'failed'/.test(tencentJs));
-ok('config 已填 TENCENT_KEY(腾讯格式)+槽位',/TENCENT_KEY:\s*'[A-Z0-9]{5}(-[A-Z0-9]{5}){5}'/.test(configJs)
-  &&/TENCENT_STYLE_SLOTS/.test(configJs));
+ok('config 已填 TENCENT_KEY+v24槽位dark style2/light style1/green style1',/TENCENT_KEY:\s*'[A-Z0-9]{5}(-[A-Z0-9]{5}){5}'/.test(configJs)
+  &&/TENCENT_STYLE_SLOTS:\s*\{ dark: 'style2', light: 'style1', green: 'style1' \}/.test(configJs));
 ok('脚本顺序 config→amap→tencent→app',html.indexOf('config.js')<html.indexOf('amap.js')
   &&html.indexOf('amap.js')<html.indexOf('tencent.js')
   &&html.indexOf('tencent.js')<html.indexOf('app.js'));
-ok('SW 外壳含 tencent.js 且版本 v23',/'tencent\.js'/.test(sw)&&/VERSION = 'v23'/.test(sw));
-ok('首页版本标记 v23',/· v23</.test(html));
+ok('SW 外壳含 tencent.js 且版本 v24',/'tencent\.js'/.test(sw)&&/VERSION = 'v24'/.test(sw));
+ok('首页版本标记 v24',/· v24</.test(html));
 // 引擎优先级与 MapView 泛化集成
 ok('引擎优先级 腾讯>高德>栅格',/FFTencent\.configured\(\)\)\?FFTencent/.test(app)
   &&/FFAmap\.configured\(\)\)\?FFAmap:null/.test(app));
@@ -372,6 +374,8 @@ ok('v23 SDK 20秒超时+重试+轮询就绪', /20000/.test(tencentJs) && /loadAt
 ok('v23 引擎状态指示', /engine-status/.test(html) && /FF_engineStatus/.test(app) && /栅格回退/.test(app));
 ok('v23 SW install 绕 HTTP 缓存+JS network-first', /cache: 'reload'/.test(sw) && sw.includes('(js|html)'));
 ok('v23 SDK 域名 preconnect', /preconnect" href="https:\/\/map\.qq\.com/.test(html));
+ok('v24 引擎状态行附当前style编号+切图层刷新', /当前/.test(app) && /vecEngine\.slotId\(mapStyle/.test(app)
+  && /FF_engineStatus\(\)/.test(app));
 
 console.log(`\n=== ${pass} PASS / ${fail} FAIL ===`);
 if(fail){
